@@ -342,6 +342,7 @@ export function createApiRouter(db: Database.Database): express.Router {
     const adminCount = (db.prepare('SELECT COUNT(*) as cnt FROM admins').get() as { cnt: number }).cnt;
     res.json({
       needsSetup: !envConfigured && adminCount === 0,
+      serverlessEnvHint: Boolean((process.env.VERCEL === '1' || process.env.VERCEL_ENV) && !envConfigured),
     });
   });
 

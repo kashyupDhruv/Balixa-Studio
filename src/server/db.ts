@@ -1,14 +1,56 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_UPI_ID, DEFAULT_UPI_PAYEE } from '../shared/rules';
 
 let dbInstance: Database.Database | null = null;
+let cachedReadOnlyEnv: boolean | null = null;
+
+export function isReadOnlyRuntime(): boolean {
+  if (cachedReadOnlyEnv !== null) return cachedReadOnlyEnv;
+  if (
+    process.env.VERCEL === '1' ||
+    Boolean(process.env.VERCEL_ENV) ||
+    Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME)
+  ) {
+    cachedReadOnlyEnv = true;
+    return true;
+  }
+  const probeDir = path.resolve(process.cwd(), 'data');
+  try {
+    fs.mkdirSync(probeDir, { recursive: true });
+    fs.accessSync(probeDir, fs.constants.W_OK);
+    cachedReadOnlyEnv = false;
+  } catch {
+    cachedReadOnlyEnv = true;
+  }
+  return cachedReadOnlyEnv;
+}
 
 export function getDbPath(): string {
-  const dataDir = path.resolve(process.cwd(), 'data');
-  fs.mkdirSync(dataDir, { recursive: true });
-  return path.join(dataDir, 'balixa.db');
+  const bundledDir = path.resolve(process.cwd(), 'data');
+  const bundledDb = path.join(bundledDir, 'balixa.db');
+
+  if (!isReadOnlyRuntime()) {
+    fs.mkdirSync(bundledDir, { recursive: true });
+    return bundledDb;
+  }
+
+  const tmpDir = path.join(os.tmpdir(), 'balixa-data');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const tmpDb = path.join(tmpDir, 'balixa.db');
+
+  // Seed writable /tmp SQLite database from bundled data/balixa.db once per cold start
+  if (!fs.existsSync(tmpDb) && fs.existsSync(bundledDb)) {
+    fs.copyFileSync(bundledDb, tmpDb);
+    for (const suffix of ['-wal', '-shm']) {
+      if (fs.existsSync(`${bundledDb}${suffix}`)) {
+        fs.copyFileSync(`${bundledDb}${suffix}`, `${tmpDb}${suffix}`);
+      }
+    }
+  }
+  return tmpDb;
 }
 
 function ensureColumn(db: Database.Database, table: string, column: string, definition: string): void {
@@ -22,7 +64,7 @@ export function getDb(): Database.Database {
   if (dbInstance) return dbInstance;
 
   const db = new Database(getDbPath());
-  db.pragma('journal_mode = WAL');
+  db.pragma(isReadOnlyRuntime() ? 'journal_mode = DELETE' : 'journal_mode = WAL');
   db.pragma('foreign_keys = ON');
 
   db.exec(`

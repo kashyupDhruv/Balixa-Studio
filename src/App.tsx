@@ -5,7 +5,7 @@ import { LandingPage } from './components/LandingPage';
 import { ForcePasswordChangeModal, LoginView, type AdminUser } from './components/LoginModal';
 import { PublicCoursesView } from './components/PublicCoursesView';
 import { StudentPortal } from './components/StudentPortal';
-import { apiJson, setAuthToken } from './lib/api';
+import { apiJson, getAuthToken, setAuthToken } from './lib/api';
 import type { CourseItem, PublicShowcaseProject, StudentProfile } from './shared/types';
 
 type AppRoute = 'landing' | 'courses_index' | 'course_detail' | 'login' | 'student' | 'admin';
@@ -106,6 +106,24 @@ export default function App() {
 
   useEffect(() => {
     loadPublicLanding();
+    const storedToken = getAuthToken();
+    if (storedToken) {
+      apiJson<{ role: 'student' | 'admin'; user: StudentProfile | AdminUser }>('/api/auth/me')
+        .then((res) => {
+          if (res.role === 'student') {
+            setStudentUser(res.user as StudentProfile);
+            setAdminUser(null);
+            setRoute('student');
+          } else if (res.role === 'admin') {
+            setAdminUser(res.user as AdminUser);
+            setStudentUser(null);
+            setRoute('admin');
+          }
+        })
+        .catch(() => {
+          setAuthToken(null);
+        });
+    }
     if (!skipSplash && initialParsed.route === 'landing') {
       const t = setTimeout(() => setBooting(false), 550);
       return () => clearTimeout(t);

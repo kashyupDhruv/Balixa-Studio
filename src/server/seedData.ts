@@ -1,9 +1,10 @@
+import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { PLATFORM_CAREER_GUIDES } from './curriculum/careerAndGlossary';
 import { ENGINEERING_COURSES } from './curriculum/engineeringCourses';
 import { FRONTIER_COURSES } from './curriculum/frontierCourses';
 import type { CourseCurriculumBundle } from './curriculum/types';
-import { hashPassword } from './security';
+import { hashPassword, setRuntimeSigningSecret } from './security';
 
 const ALL_CORE_COURSES: CourseCurriculumBundle[] = [...ENGINEERING_COURSES, ...FRONTIER_COURSES];
 
@@ -654,4 +655,23 @@ export function syncCatalogueAndSeedInitialData(db: Database.Database): void {
   });
 
   tx();
+
+  // Ensure a persistent signing secret exists in SQLite system_config so serverless instances share the exact same key
+  const existingSecret = db
+    .prepare("SELECT value FROM system_config WHERE key = 'session_signing_secret'")
+    .get() as { value: string } | undefined;
+  if (existingSecret?.value && existingSecret.value.length >= 16) {
+    setRuntimeSigningSecret(existingSecret.value);
+  } else {
+    const generated = crypto.randomBytes(32).toString('hex');
+    db.prepare(
+      `INSERT OR IGNORE INTO system_config (key, value, updated_at) VALUES ('session_signing_secret', ?, ?)`
+    ).run(generated, now);
+    const loaded = db
+      .prepare("SELECT value FROM system_config WHERE key = 'session_signing_secret'")
+      .get() as { value: string } | undefined;
+    if (loaded?.value) {
+      setRuntimeSigningSecret(loaded.value);
+    }
+  }
 }

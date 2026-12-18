@@ -884,7 +884,7 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                   <p className="text-xs sm:text-sm text-[#BFC3C9] leading-relaxed">
                     Full interactive lessons, handwritten classroom notebooks, A4 downloadable PDFs, code labs, timed exams, and mentor-reviewed assignments are unlocked exclusively inside the Student Portal.
                   </p>
-                  <div className="flex flex-wrap gap-3 pt-2">
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
                     <button
                       type="button"
                       onClick={() => onOpenLogin('student')}
@@ -893,6 +893,13 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                       Student Login
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
+                    <a
+                      href="mailto:rdshah.work@gmail.com"
+                      className="neu-inset inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs text-[#F5F5F5] hover:text-white transition-colors"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-[#BFC3C9]" aria-hidden="true" />
+                      <span>rdshah.work@gmail.com</span>
+                    </a>
                   </div>
                 </div>
 

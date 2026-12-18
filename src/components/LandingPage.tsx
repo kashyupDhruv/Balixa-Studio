@@ -608,10 +608,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </p>
 
                 <div className="mt-8 space-y-3 text-sm text-[#F5F5F5]">
-                  <div className="neu-inset inline-flex items-center gap-3 px-4 py-2.5 rounded-xl">
+                  <a
+                    href="mailto:rdshah.work@gmail.com"
+                    className="neu-inset inline-flex items-center gap-3 px-4 py-2.5 rounded-xl hover:text-white transition-colors"
+                  >
                     <Mail className="w-4 h-4 text-[#BFC3C9]" aria-hidden="true" />
-                    <span>admissions@balixastudio.edu</span>
-                  </div>
+                    <span>rdshah.work@gmail.com</span>
+                  </a>
                 </div>
 
                 <div className="mt-8">

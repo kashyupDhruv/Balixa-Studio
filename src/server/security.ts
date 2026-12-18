@@ -1,13 +1,37 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { UserRole } from '../shared/types';
+import { isReadOnlyRuntime } from './db';
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+let runtimeDbSigningSecret: string | null = null;
+
+export function setRuntimeSigningSecret(secret: string): void {
+  if (secret && secret.trim().length >= 16) {
+    runtimeDbSigningSecret = secret.trim();
+  }
+}
 
 function getSigningSecret(): string {
   const envSecret = process.env.SESSION_SECRET?.trim();
-  return envSecret && envSecret.length >= 16 ? envSecret : EPHEMERAL_SECRET;
+  if (envSecret && envSecret.length >= 16) return envSecret;
+  if (runtimeDbSigningSecret) return runtimeDbSigningSecret;
+
+  // Deterministic deployment fallback across cold-start lambdas when runtime env exists
+  const deploymentSeed = [
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    process.env.VERCEL_URL,
+    process.env.ADMIN_EMAIL,
+    process.env.ADMIN_PASSWORD,
+  ]
+    .filter(Boolean)
+    .join('|');
+  if (deploymentSeed.length >= 8) {
+    return crypto.createHash('sha256').update(`balixa-session:${deploymentSeed}`).digest('hex');
+  }
+  return EPHEMERAL_SECRET;
 }
 
 export function hashPassword(password: string): string {
@@ -115,13 +139,39 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
   }
 }
 
-export const PRIVATE_STORAGE_ROOT = path.resolve(process.cwd(), 'storage', 'private');
+export function getPrivateStorageRoot(): string {
+  if (!isReadOnlyRuntime()) {
+    return path.resolve(process.cwd(), 'storage', 'private');
+  }
+  return path.join(os.tmpdir(), 'balixa-storage', 'private');
+}
+
+export const PRIVATE_STORAGE_ROOT = getPrivateStorageRoot();
 
 export function ensureStorageDirs(): void {
-  const subdirs = ['payments', 'fee_screenshots', 'projects', 'notes', 'lesson_attachments'];
-  fs.mkdirSync(PRIVATE_STORAGE_ROOT, { recursive: true });
+  const subdirs = ['payments', 'fee_screenshots', 'projects', 'notes', 'lesson_attachments'] as const;
+  const activeRoot = getPrivateStorageRoot();
+  fs.mkdirSync(activeRoot, { recursive: true });
   for (const dir of subdirs) {
-    fs.mkdirSync(path.join(PRIVATE_STORAGE_ROOT, dir), { recursive: true });
+    fs.mkdirSync(path.join(activeRoot, dir), { recursive: true });
+  }
+
+  // Copy bundled storage assets into writable /tmp on first serverless cold start if present
+  if (isReadOnlyRuntime()) {
+    const bundledRoot = path.resolve(process.cwd(), 'storage', 'private');
+    for (const dir of subdirs) {
+      const srcDir = path.join(bundledRoot, dir);
+      const dstDir = path.join(activeRoot, dir);
+      if (fs.existsSync(srcDir)) {
+        for (const entry of fs.readdirSync(srcDir)) {
+          const srcFile = path.join(srcDir, entry);
+          const dstFile = path.join(dstDir, entry);
+          if (fs.statSync(srcFile).isFile() && !fs.existsSync(dstFile)) {
+            fs.copyFileSync(srcFile, dstFile);
+          }
+        }
+      }
+    }
   }
 }
 
@@ -129,7 +179,7 @@ export function resolvePrivateStoragePath(
   subDir: 'payments' | 'fee_screenshots' | 'projects' | 'notes' | 'lesson_attachments',
   filename: string
 ): string {
-  const baseDir = path.resolve(PRIVATE_STORAGE_ROOT, subDir);
+  const baseDir = path.resolve(getPrivateStorageRoot(), subDir);
   const resolved = path.resolve(baseDir, filename);
   if (!resolved.startsWith(baseDir + path.sep)) {
     throw new Error('Invalid storage path traversal attempt');

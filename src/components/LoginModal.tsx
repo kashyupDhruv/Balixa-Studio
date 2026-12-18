@@ -38,6 +38,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   // First-run admin claim state
   const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
+  const [serverlessEnvHint, setServerlessEnvHint] = useState(false);
   const [setupName, setSetupName] = useState('');
   const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
 
@@ -46,9 +47,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   useEffect(() => {
     let mounted = true;
-    apiJson<{ needsSetup: boolean }>('/api/auth/admin-status')
+    apiJson<{ needsSetup: boolean; serverlessEnvHint?: boolean }>('/api/auth/admin-status')
       .then((res) => {
-        if (mounted) setNeedsAdminSetup(Boolean(res.needsSetup));
+        if (mounted) {
+          setNeedsAdminSetup(Boolean(res.needsSetup));
+          setServerlessEnvHint(Boolean(res.serverlessEnvHint));
+        }
       })
       .catch(() => {
         // ignore status check failure
@@ -248,6 +252,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <p className="text-[#BFC3C9]">
                     No administrator account exists yet. Claim your primary administrator credentials below.
                   </p>
+                  {serverlessEnvHint && (
+                    <p className="text-[#BFC3C9] pt-1">
+                      Note: On Vercel serverless deployments, also set <span className="font-mono text-white">ADMIN_EMAIL</span>, <span className="font-mono text-white">ADMIN_PASSWORD</span>, and <span className="font-mono text-white">SESSION_SECRET</span> in Project Environment Variables so admin sessions persist across instances.
+                    </p>
+                  )}
                 </div>
               )}
 

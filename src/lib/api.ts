@@ -9,25 +9,51 @@ export class ApiError extends Error {
   }
 }
 
-let inMemoryAuthToken: string | null = null;
+const SESSION_TOKEN_KEY = 'balixa_session_token';
+
+function readStoredToken(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage.getItem(SESSION_TOKEN_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+let inMemoryAuthToken: string | null = readStoredToken();
 
 export function setAuthToken(token: string | null): void {
   inMemoryAuthToken = token;
+  try {
+    if (typeof window !== 'undefined') {
+      if (token) {
+        window.sessionStorage.setItem(SESSION_TOKEN_KEY, token);
+      } else {
+        window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      }
+    }
+  } catch {
+    // ignore restricted storage contexts
+  }
 }
 
 export function getAuthToken(): string | null {
-  return inMemoryAuthToken;
+  return inMemoryAuthToken ?? readStoredToken();
 }
 
 async function parseErrorResponse(res: Response): Promise<never> {
   let message = `Request failed (${res.status})`;
   let code: string | undefined;
-  try {
-    const data = await res.json();
-    if (data?.error) message = String(data.error);
-    if (data?.code) code = String(data.code);
-  } catch {
-    // non-JSON response
+  const contentType = res.headers.get('Content-Type') || '';
+  if (contentType.includes('application/json')) {
+    try {
+      const data = await res.json();
+      if (data?.error) message = String(data.error);
+      if (data?.code) code = String(data.code);
+    } catch {
+      // malformed JSON error payload
+    }
+  } else if (res.status === 404) {
+    message = 'API endpoint not found (404). Verify backend /api routing is active.';
   }
   throw new ApiError(message, res.status, code);
 }
@@ -37,7 +63,7 @@ export async function apiJson<T = unknown>(
   options: RequestInit & { token?: string | null } = {}
 ): Promise<T> {
   const headers = new Headers(options.headers || {});
-  const token = options.token !== undefined ? options.token : inMemoryAuthToken;
+  const token = options.token !== undefined ? options.token : getAuthToken();
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
@@ -52,6 +78,10 @@ export async function apiJson<T = unknown>(
 
   if (!res.ok) {
     return parseErrorResponse(res);
+  }
+  const contentType = res.headers.get('Content-Type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new ApiError('Server returned a non-JSON response for an API endpoint.', 502);
   }
   return (await res.json()) as T;
 }
