@@ -1,0 +1,6 @@
+{
+  "name": "BALIXA STUDIO",
+  "description": "Independent learning management platform — CREATE • LEARN • INNOVATE",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

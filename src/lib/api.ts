@@ -1,0 +1,92 @@
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+let inMemoryAuthToken: string | null = null;
+
+export function setAuthToken(token: string | null): void {
+  inMemoryAuthToken = token;
+}
+
+export function getAuthToken(): string | null {
+  return inMemoryAuthToken;
+}
+
+async function parseErrorResponse(res: Response): Promise<never> {
+  let message = `Request failed (${res.status})`;
+  let code: string | undefined;
+  try {
+    const data = await res.json();
+    if (data?.error) message = String(data.error);
+    if (data?.code) code = String(data.code);
+  } catch {
+    // non-JSON response
+  }
+  throw new ApiError(message, res.status, code);
+}
+
+export async function apiJson<T = unknown>(
+  url: string,
+  options: RequestInit & { token?: string | null } = {}
+): Promise<T> {
+  const headers = new Headers(options.headers || {});
+  const token = options.token !== undefined ? options.token : inMemoryAuthToken;
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const res = await fetch(url, {
+    ...options,
+    headers,
+  });
+
+  if (!res.ok) {
+    return parseErrorResponse(res);
+  }
+  return (await res.json()) as T;
+}
+
+export async function apiBlob(
+  url: string,
+  tokenOverride?: string | null
+): Promise<{ blob: Blob; contentType: string; filename: string | null }> {
+  const headers = new Headers();
+  const token = tokenOverride !== undefined ? tokenOverride : inMemoryAuthToken;
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    return parseErrorResponse(res);
+  }
+
+  const contentType = res.headers.get('Content-Type') || 'application/octet-stream';
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename = match ? match[1] : null;
+  const blob = await res.blob();
+  return { blob, contentType, filename };
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function formatDateShort(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  return iso.slice(0, 10);
+}
