@@ -75,79 +75,144 @@ function getClientKey(req: Request): string {
   return ip.trim();
 }
 
+function safeDateSlice(value: unknown): string {
+  return typeof value === 'string' && value.trim().length >= 10 ? value.trim().slice(0, 10) : 'N/A';
+}
+
+function constantTimeTextEqual(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function logAuthError(code: string, route: string, err: unknown): void {
+  const errObj = err as { code?: unknown; name?: unknown; message?: unknown } | null;
+  console.error(
+    '[AUTH_ERROR]',
+    JSON.stringify({
+      code,
+      route,
+      dbCode: typeof errObj?.code === 'string' ? errObj.code : undefined,
+      name: err instanceof Error ? err.name : 'Error',
+      message: err instanceof Error ? err.message : 'Unexpected authentication error',
+    })
+  );
+}
+
+function formatStudentAccountGate(student: {
+  status?: unknown;
+  valid_from?: unknown;
+  valid_until?: unknown;
+  archived_at?: unknown;
+}): { status: number; code: string; error: string } | null {
+  if (student.archived_at) {
+    return {
+      status: 403,
+      code: 'ACCOUNT_ARCHIVED',
+      error: 'This student account has been archived. Contact BALIXA STUDIO administration to restore access.',
+    };
+  }
+  const normalizedStatus = String(student.status ?? '').trim().toLowerCase();
+  if (normalizedStatus === 'suspended') {
+    return {
+      status: 403,
+      code: 'ACCOUNT_SUSPENDED',
+      error: 'This student account has been suspended. Contact BALIXA STUDIO administration.',
+    };
+  }
+  if (normalizedStatus !== 'active') {
+    return {
+      status: 403,
+      code: 'ACCOUNT_INACTIVE',
+      error: 'This student account has been deactivated. Contact BALIXA STUDIO administration.',
+    };
+  }
+
+  const validFrom = typeof student.valid_from === 'string' ? student.valid_from : null;
+  const validUntil = typeof student.valid_until === 'string' ? student.valid_until : null;
+  const validity = isAccountExpired(validFrom, validUntil);
+  if (validity.expired) {
+    return {
+      status: 403,
+      code: 'ACCOUNT_EXPIRED',
+      error: `Account validity expired on ${safeDateSlice(validUntil)}. Contact administration to renew access.`,
+    };
+  }
+  if (validity.notYetActive) {
+    return {
+      status: 403,
+      code: 'ACCOUNT_NOT_ACTIVE_YET',
+      error: `Account validity starts on ${safeDateSlice(validFrom)}.`,
+    };
+  }
+  return null;
+}
+
 export function createApiRouter(db: Database.Database): express.Router {
   const router = express.Router();
 
   const requireStudent = (req: AuthedRequest, res: Response, next: NextFunction) => {
-    const token = getBearerToken(req);
-    const payload = verifySessionToken(token);
-    if (!payload || payload.role !== 'student') {
-      res.status(401).json({ error: 'Student authentication required.' });
-      return;
+    try {
+      const token = getBearerToken(req);
+      const payload = verifySessionToken(token);
+      if (!payload || payload.role !== 'student') {
+        res.status(401).json({ code: 'AUTH_REQUIRED', error: 'Student authentication required.' });
+        return;
+      }
+      const student = db.prepare('SELECT * FROM students WHERE id = ?').get(payload.sub) as
+        | AuthedRequest['studentRow']
+        | undefined;
+      if (!student) {
+        res.status(401).json({ code: 'STUDENT_NOT_FOUND', error: 'Student account not found.' });
+        return;
+      }
+      const gateError = formatStudentAccountGate(student);
+      if (gateError) {
+        res.status(gateError.status).json({ code: gateError.code, error: gateError.error });
+        return;
+      }
+      req.session = payload;
+      req.studentRow = student;
+      next();
+    } catch (err) {
+      logAuthError('AUTH_MIDDLEWARE_STUDENT_FAILED', req.path, err);
+      res.status(500).json({ code: 'AUTH_MIDDLEWARE_STUDENT_FAILED', error: 'Unable to verify student session.' });
     }
-    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(payload.sub) as
-      | AuthedRequest['studentRow']
-      | undefined;
-    if (!student) {
-      res.status(401).json({ error: 'Student account not found.' });
-      return;
-    }
-    if (student.archived_at) {
-      res.status(403).json({ code: 'ACCOUNT_ARCHIVED', error: 'Your account has been archived. Contact administration to restore access.' });
-      return;
-    }
-    if (student.status !== 'active') {
-      res.status(403).json({ code: 'ACCOUNT_INACTIVE', error: 'Your account is currently deactivated. Contact administration.' });
-      return;
-    }
-    const validity = isAccountExpired(student.valid_from, student.valid_until);
-    if (validity.expired) {
-      res.status(403).json({
-        code: 'ACCOUNT_EXPIRED',
-        error: `Account validity expired on ${student.valid_until.slice(0, 10)}. Contact administration to extend access.`,
-      });
-      return;
-    }
-    if (validity.notYetActive) {
-      res.status(403).json({
-        code: 'ACCOUNT_NOT_ACTIVE_YET',
-        error: `Account access begins on ${student.valid_from.slice(0, 10)}.`,
-      });
-      return;
-    }
-    req.session = payload;
-    req.studentRow = student;
-    next();
   };
 
   const requireAdmin = (req: AuthedRequest, res: Response, next: NextFunction) => {
-    const token = getBearerToken(req);
-    const payload = verifySessionToken(token);
-    if (!payload || payload.role !== 'admin') {
-      res.status(401).json({ error: 'Administrator authentication required.' });
-      return;
-    }
-    if (payload.sub === 0 && process.env.ADMIN_EMAIL) {
+    try {
+      const token = getBearerToken(req);
+      const payload = verifySessionToken(token);
+      if (!payload || payload.role !== 'admin') {
+        res.status(401).json({ code: 'AUTH_REQUIRED', error: 'Administrator authentication required.' });
+        return;
+      }
+      if (payload.sub === 0 && process.env.ADMIN_EMAIL?.trim()) {
+        req.session = payload;
+        req.adminRow = {
+          id: 0,
+          email: process.env.ADMIN_EMAIL.trim().toLowerCase(),
+          name: 'BALIXA Administrator',
+          role: 'super_admin',
+        };
+        next();
+        return;
+      }
+      const admin = db.prepare('SELECT id, email, name, role FROM admins WHERE id = ?').get(payload.sub) as
+        | AuthedRequest['adminRow']
+        | undefined;
+      if (!admin) {
+        res.status(401).json({ code: 'ADMIN_NOT_FOUND', error: 'Administrator account not found.' });
+        return;
+      }
       req.session = payload;
-      req.adminRow = {
-        id: 0,
-        email: process.env.ADMIN_EMAIL,
-        name: 'BALIXA Administrator',
-        role: 'super_admin',
-      };
+      req.adminRow = admin;
       next();
-      return;
+    } catch (err) {
+      logAuthError('AUTH_MIDDLEWARE_ADMIN_FAILED', req.path, err);
+      res.status(500).json({ code: 'AUTH_MIDDLEWARE_ADMIN_FAILED', error: 'Unable to verify administrator session.' });
     }
-    const admin = db.prepare('SELECT id, email, name, role FROM admins WHERE id = ?').get(payload.sub) as
-      | AuthedRequest['adminRow']
-      | undefined;
-    if (!admin) {
-      res.status(401).json({ error: 'Administrator account not found.' });
-      return;
-    }
-    req.session = payload;
-    req.adminRow = admin;
-    next();
   };
 
   const checkEnrollment = (studentId: number, courseId: number): boolean => {
@@ -338,264 +403,307 @@ export function createApiRouter(db: Database.Database): express.Router {
   // ==================== AUTHENTICATION ENDPOINTS ====================
 
   router.get('/auth/admin-status', (_req, res) => {
-    const envConfigured = Boolean(process.env.ADMIN_EMAIL?.trim() && process.env.ADMIN_PASSWORD?.trim());
-    const adminCount = (db.prepare('SELECT COUNT(*) as cnt FROM admins').get() as { cnt: number }).cnt;
-    res.json({
-      needsSetup: !envConfigured && adminCount === 0,
-      serverlessEnvHint: Boolean((process.env.VERCEL === '1' || process.env.VERCEL_ENV) && !envConfigured),
-    });
+    try {
+      const envConfigured = Boolean(process.env.ADMIN_EMAIL?.trim() && process.env.ADMIN_PASSWORD?.trim());
+      const adminCount = (db.prepare('SELECT COUNT(*) as cnt FROM admins').get() as { cnt: number }).cnt;
+      res.json({
+        needsSetup: !envConfigured && adminCount === 0,
+        serverlessEnvHint: Boolean((process.env.VERCEL === '1' || process.env.VERCEL_ENV) && !envConfigured),
+      });
+    } catch (err) {
+      logAuthError('AUTH_ADMIN_STATUS_FAILED', '/api/auth/admin-status', err);
+      res.status(500).json({ code: 'AUTH_ADMIN_STATUS_FAILED', error: 'Unable to check administrator configuration.' });
+    }
   });
 
   router.post('/auth/admin-setup', (req, res) => {
-    const envConfigured = Boolean(process.env.ADMIN_EMAIL?.trim() && process.env.ADMIN_PASSWORD?.trim());
-    const adminCount = (db.prepare('SELECT COUNT(*) as cnt FROM admins').get() as { cnt: number }).cnt;
-    if (envConfigured || adminCount > 0) {
-      res.status(403).json({ error: 'Administrator account is already configured.' });
-      return;
+    try {
+      const envConfigured = Boolean(process.env.ADMIN_EMAIL?.trim() && process.env.ADMIN_PASSWORD?.trim());
+      const adminCount = (db.prepare('SELECT COUNT(*) as cnt FROM admins').get() as { cnt: number }).cnt;
+      if (envConfigured || adminCount > 0) {
+        res.status(403).json({ code: 'ADMIN_ALREADY_CONFIGURED', error: 'Administrator account is already configured.' });
+        return;
+      }
+
+      const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+      const cleanEmail = String(body.email || '').trim().toLowerCase();
+      const cleanName = String(body.name || 'BALIXA Administrator').trim().slice(0, 100);
+      const rawPassword = String(body.password || '');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        res.status(400).json({ code: 'INVALID_EMAIL', error: 'Valid administrator email is required.' });
+        return;
+      }
+      const pwCheck = validatePasswordStrength(rawPassword);
+      if (!pwCheck.valid) {
+        res.status(400).json({ code: 'WEAK_PASSWORD', error: pwCheck.reason });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const passwordHash = hashPassword(rawPassword);
+      const result = db
+        .prepare('INSERT INTO admins (email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(cleanEmail, cleanName, passwordHash, 'super_admin', now);
+      const adminId = Number(result.lastInsertRowid);
+
+      try {
+        writeAuditLog(db, 'admin', String(adminId), 'ADMIN_FIRST_RUN_CLAIMED', 'admin', String(adminId), {
+          email: cleanEmail,
+        });
+      } catch (auditErr) {
+        logAuthError('AUTH_AUDIT_WRITE_FAILED', '/api/auth/admin-setup', auditErr);
+      }
+
+      const token = createSessionToken({ sub: adminId, role: 'admin', identifier: cleanEmail });
+      res.json({
+        token,
+        admin: { id: adminId, email: cleanEmail, name: cleanName, role: 'super_admin' },
+      });
+    } catch (err) {
+      logAuthError('AUTH_ADMIN_SETUP_FAILED', '/api/auth/admin-setup', err);
+      res.status(500).json({ code: 'AUTH_ADMIN_SETUP_FAILED', error: 'Unable to complete administrator setup.' });
     }
-
-    const { email, name, password } = req.body ?? {};
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    const cleanName = String(name || 'BALIXA Administrator').trim().slice(0, 100);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      res.status(400).json({ error: 'Valid administrator email is required.' });
-      return;
-    }
-    const pwCheck = validatePasswordStrength(String(password || ''));
-    if (!pwCheck.valid) {
-      res.status(400).json({ error: pwCheck.reason });
-      return;
-    }
-
-    const now = new Date().toISOString();
-    const passwordHash = hashPassword(String(password));
-    const result = db
-      .prepare('INSERT INTO admins (email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(cleanEmail, cleanName, passwordHash, 'super_admin', now);
-    const adminId = Number(result.lastInsertRowid);
-
-    writeAuditLog(db, 'admin', String(adminId), 'ADMIN_FIRST_RUN_CLAIMED', 'admin', String(adminId), {
-      email: cleanEmail,
-    });
-
-    const token = createSessionToken({ sub: adminId, role: 'admin', identifier: cleanEmail });
-    res.json({
-      token,
-      admin: { id: adminId, email: cleanEmail, name: cleanName, role: 'super_admin' },
-    });
   });
 
   router.post('/auth/admin-login', (req, res) => {
-    if (!checkRateLimit(`admin-login:${getClientKey(req)}`, 12, 60_000)) {
-      res.status(429).json({ error: 'Too many login attempts. Please wait a minute.' });
-      return;
-    }
-    const { email, password } = req.body ?? {};
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    const rawPassword = String(password || '');
-    if (!cleanEmail || !rawPassword) {
-      res.status(400).json({ error: 'Email and password are required.' });
-      return;
-    }
-
-    // Environment-configured admin override takes precedence if both ADMIN_EMAIL and ADMIN_PASSWORD are set
-    const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-    const envPass = process.env.ADMIN_PASSWORD?.trim();
-    if (envEmail && envPass) {
-      const emailMatch = cleanEmail === envEmail;
-      const passBuf = Buffer.from(rawPassword);
-      const envBuf = Buffer.from(envPass);
-      const passMatch =
-        passBuf.length === envBuf.length && crypto.timingSafeEqual(passBuf, envBuf);
-      if (emailMatch && passMatch) {
-        const token = createSessionToken({ sub: 0, role: 'admin', identifier: envEmail });
-        writeAuditLog(db, 'admin', envEmail, 'ADMIN_LOGIN', 'admin', '0', { source: 'env' });
-        res.json({
-          token,
-          admin: { id: 0, email: envEmail, name: 'BALIXA Administrator', role: 'super_admin' },
-        });
+    try {
+      if (!checkRateLimit(`admin-login:${getClientKey(req)}`, 12, 60_000)) {
+        res.status(429).json({ code: 'RATE_LIMITED', error: 'Too many login attempts. Please wait a minute.' });
         return;
       }
+      const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+      const cleanEmail = String(body.email || '').trim().toLowerCase();
+      const rawPassword = String(body.password || '');
+      if (!cleanEmail || !rawPassword) {
+        res.status(400).json({ code: 'MISSING_CREDENTIALS', error: 'Email and password are required.' });
+        return;
+      }
+
+      // Environment-configured admin override takes precedence if both ADMIN_EMAIL and ADMIN_PASSWORD are set
+      const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+      const envPass = process.env.ADMIN_PASSWORD?.trim();
+      if (envEmail && envPass) {
+        const emailMatch = cleanEmail === envEmail;
+        const passMatch = constantTimeTextEqual(rawPassword, envPass);
+        if (emailMatch && passMatch) {
+          const token = createSessionToken({ sub: 0, role: 'admin', identifier: envEmail });
+          try {
+            writeAuditLog(db, 'admin', envEmail, 'ADMIN_LOGIN', 'admin', '0', { source: 'env' });
+          } catch (auditErr) {
+            logAuthError('AUTH_AUDIT_WRITE_FAILED', '/api/auth/admin-login', auditErr);
+          }
+          res.json({
+            token,
+            admin: { id: 0, email: envEmail, name: 'BALIXA Administrator', role: 'super_admin' },
+          });
+          return;
+        }
+      }
+
+      const admin = db
+        .prepare('SELECT id, email, name, password_hash, role FROM admins WHERE lower(email) = ?')
+        .get(cleanEmail) as
+        | { id: number; email: string; name: string; password_hash: string | null; role: string }
+        | undefined;
+
+      if (!admin || !verifyPassword(rawPassword, admin.password_hash)) {
+        res.status(401).json({ code: 'INVALID_ADMIN_CREDENTIALS', error: 'Invalid administrator email or password.' });
+        return;
+      }
+
+      try {
+        writeAuditLog(db, 'admin', String(admin.id), 'ADMIN_LOGIN', 'admin', String(admin.id));
+      } catch (auditErr) {
+        logAuthError('AUTH_AUDIT_WRITE_FAILED', '/api/auth/admin-login', auditErr);
+      }
+      const token = createSessionToken({ sub: admin.id, role: 'admin', identifier: admin.email });
+      res.json({
+        token,
+        admin: { id: admin.id, email: admin.email, name: admin.name, role: admin.role },
+      });
+    } catch (err) {
+      logAuthError('AUTH_ADMIN_LOGIN_FAILED', '/api/auth/admin-login', err);
+      res.status(500).json({ code: 'AUTH_ADMIN_LOGIN_FAILED', error: 'Unable to complete administrator sign-in right now.' });
     }
-
-    const admin = db
-      .prepare('SELECT id, email, name, password_hash, role FROM admins WHERE lower(email) = ?')
-      .get(cleanEmail) as
-      | { id: number; email: string; name: string; password_hash: string; role: string }
-      | undefined;
-
-    if (!admin || !verifyPassword(rawPassword, admin.password_hash)) {
-      res.status(401).json({ error: 'Invalid administrator email or password.' });
-      return;
-    }
-
-    writeAuditLog(db, 'admin', String(admin.id), 'ADMIN_LOGIN', 'admin', String(admin.id));
-    const token = createSessionToken({ sub: admin.id, role: 'admin', identifier: admin.email });
-    res.json({
-      token,
-      admin: { id: admin.id, email: admin.email, name: admin.name, role: admin.role },
-    });
   });
 
   router.post('/auth/student-login', (req, res) => {
-    if (!checkRateLimit(`student-login:${getClientKey(req)}`, 15, 60_000)) {
-      res.status(429).json({ error: 'Too many login attempts. Please wait a minute.' });
-      return;
-    }
-    const { studentId, password } = req.body ?? {};
-    const cleanId = String(studentId || '').trim().toUpperCase();
-    const rawPassword = String(password || '');
-    if (!cleanId || !rawPassword) {
-      res.status(400).json({ error: 'Student ID and password are required.' });
-      return;
-    }
-
-    const student = db
-      .prepare('SELECT * FROM students WHERE upper(student_id) = ?')
-      .get(cleanId) as (AuthedRequest['studentRow'] & { password_hash: string }) | undefined;
-
-    if (!student || !verifyPassword(rawPassword, student.password_hash)) {
-      res.status(401).json({ error: 'Invalid Student ID or password.' });
-      return;
-    }
-
-    if (student.archived_at) {
-      res.status(403).json({
-        code: 'ACCOUNT_ARCHIVED',
-        error: 'This student account has been archived. Contact BALIXA STUDIO administration to restore access.',
-      });
-      return;
-    }
-    if (student.status !== 'active') {
-      res.status(403).json({
-        code: 'ACCOUNT_INACTIVE',
-        error: 'This student account has been deactivated. Contact BALIXA STUDIO administration.',
-      });
-      return;
-    }
-
-    const validity = isAccountExpired(student.valid_from, student.valid_until);
-    if (validity.expired) {
-      res.status(403).json({
-        code: 'ACCOUNT_EXPIRED',
-        error: `Account validity expired on ${student.valid_until.slice(0, 10)}. Contact administration to renew access.`,
-      });
-      return;
-    }
-    if (validity.notYetActive) {
-      res.status(403).json({
-        code: 'ACCOUNT_NOT_ACTIVE_YET',
-        error: `Account validity starts on ${student.valid_from.slice(0, 10)}.`,
-      });
-      return;
-    }
-
-    const now = new Date().toISOString();
-    db.prepare('UPDATE students SET last_login_at = ?, updated_at = ? WHERE id = ?').run(now, now, student.id);
-
-    // Create expiry reminder notification if <= 14 days remain and no reminder sent today
-    if (validity.daysRemaining >= 0 && validity.daysRemaining <= 14) {
-      const todayPrefix = now.slice(0, 10);
-      const existingReminder = db
-        .prepare(
-          `SELECT id FROM notifications
-           WHERE recipient_type = 'student' AND recipient_id = ? AND title = 'Account Expiry Reminder' AND created_at LIKE ?`
-        )
-        .get(student.id, `${todayPrefix}%`);
-      if (!existingReminder) {
-        db.prepare(
-          'INSERT INTO notifications (recipient_type, recipient_id, title, message, link_view, link_entity_id, is_read, created_at) VALUES (?, ?, ?, ?, ?, NULL, 0, ?)'
-        ).run(
-          'student',
-          student.id,
-          'Account Expiry Reminder',
-          `Your student access expires in ${validity.daysRemaining} day(s) on ${student.valid_until.slice(0, 10)}.`,
-          'profile',
-          now
-        );
+    try {
+      if (!checkRateLimit(`student-login:${getClientKey(req)}`, 15, 60_000)) {
+        res.status(429).json({ code: 'RATE_LIMITED', error: 'Too many login attempts. Please wait a minute.' });
+        return;
       }
-    }
+      const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+      const cleanId = String(body.studentId || '').trim().toUpperCase();
+      const rawPassword = String(body.password || '');
+      if (!cleanId || !rawPassword) {
+        res.status(400).json({ code: 'MISSING_CREDENTIALS', error: 'Student ID and password are required.' });
+        return;
+      }
 
-    const token = createSessionToken({ sub: student.id, role: 'student', identifier: student.student_id });
-    res.json({
-      token,
-      student: {
-        id: student.id,
-        student_id: student.student_id,
-        full_name: student.full_name,
-        email: student.email,
-        phone: student.phone,
-        avatar_url: student.avatar_url,
-        must_change_password: student.must_change_password,
-        status: student.status,
-        valid_from: student.valid_from,
-        valid_until: student.valid_until,
-        last_login_at: now,
-        created_at: student.created_at,
-      },
-    });
+      const student = db
+        .prepare('SELECT * FROM students WHERE upper(student_id) = ?')
+        .get(cleanId) as (AuthedRequest['studentRow'] & { password_hash?: string | null }) | undefined;
+
+      if (!student || !verifyPassword(rawPassword, student.password_hash)) {
+        res.status(401).json({ code: 'INVALID_STUDENT_CREDENTIALS', error: 'Invalid Student ID or password.' });
+        return;
+      }
+
+      const gateError = formatStudentAccountGate(student);
+      if (gateError) {
+        res.status(gateError.status).json({ code: gateError.code, error: gateError.error });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      try {
+        db.prepare('UPDATE students SET last_login_at = ?, updated_at = ? WHERE id = ?').run(now, now, student.id);
+      } catch (updateErr) {
+        logAuthError('AUTH_LOGIN_TIMESTAMP_FAILED', '/api/auth/student-login', updateErr);
+      }
+
+      // Create expiry reminder notification if <= 14 days remain and no reminder sent today
+      const validFrom = typeof student.valid_from === 'string' ? student.valid_from : null;
+      const validUntil = typeof student.valid_until === 'string' ? student.valid_until : null;
+      const validity = isAccountExpired(validFrom, validUntil);
+      if (validUntil && validity.daysRemaining >= 0 && validity.daysRemaining <= 14) {
+        try {
+          const todayPrefix = now.slice(0, 10);
+          const existingReminder = db
+            .prepare(
+              `SELECT id FROM notifications
+               WHERE recipient_type = 'student' AND recipient_id = ? AND title = 'Account Expiry Reminder' AND created_at LIKE ?`
+            )
+            .get(student.id, `${todayPrefix}%`);
+          if (!existingReminder) {
+            db.prepare(
+              'INSERT INTO notifications (recipient_type, recipient_id, title, message, link_view, link_entity_id, is_read, created_at) VALUES (?, ?, ?, ?, ?, NULL, 0, ?)'
+            ).run(
+              'student',
+              student.id,
+              'Account Expiry Reminder',
+              `Your student access expires in ${validity.daysRemaining} day(s) on ${safeDateSlice(validUntil)}.`,
+              'profile',
+              now
+            );
+          }
+        } catch (notifErr) {
+          logAuthError('AUTH_REMINDER_INSERT_FAILED', '/api/auth/student-login', notifErr);
+        }
+      }
+
+      const token = createSessionToken({ sub: student.id, role: 'student', identifier: student.student_id });
+      res.json({
+        token,
+        student: {
+          id: student.id,
+          student_id: student.student_id,
+          full_name: student.full_name,
+          email: student.email,
+          phone: student.phone,
+          avatar_url: student.avatar_url,
+          must_change_password: student.must_change_password,
+          status: student.status,
+          valid_from: student.valid_from,
+          valid_until: student.valid_until,
+          last_login_at: now,
+          created_at: student.created_at,
+        },
+      });
+    } catch (err) {
+      logAuthError('AUTH_STUDENT_LOGIN_FAILED', '/api/auth/student-login', err);
+      res.status(500).json({ code: 'AUTH_STUDENT_LOGIN_FAILED', error: 'Unable to complete student sign-in right now.' });
+    }
   });
 
   router.get('/auth/me', (req: AuthedRequest, res) => {
-    const token = getBearerToken(req);
-    const payload = verifySessionToken(token);
-    if (!payload) {
-      res.status(401).json({ error: 'Invalid or expired session.' });
-      return;
-    }
-    if (payload.role === 'admin') {
-      if (payload.sub === 0 && process.env.ADMIN_EMAIL) {
-        res.json({
-          role: 'admin',
-          user: { id: 0, email: process.env.ADMIN_EMAIL, name: 'BALIXA Administrator', role: 'super_admin' },
-        });
+    try {
+      const token = getBearerToken(req);
+      const payload = verifySessionToken(token);
+      if (!payload) {
+        res.status(401).json({ code: 'INVALID_SESSION', error: 'Invalid or expired session.' });
         return;
       }
-      const admin = db.prepare('SELECT id, email, name, role FROM admins WHERE id = ?').get(payload.sub);
-      if (!admin) {
-        res.status(401).json({ error: 'Administrator not found.' });
+      if (payload.role === 'admin') {
+        if (payload.sub === 0 && process.env.ADMIN_EMAIL?.trim()) {
+          res.json({
+            role: 'admin',
+            user: {
+              id: 0,
+              email: process.env.ADMIN_EMAIL.trim().toLowerCase(),
+              name: 'BALIXA Administrator',
+              role: 'super_admin',
+            },
+          });
+          return;
+        }
+        const admin = db.prepare('SELECT id, email, name, role FROM admins WHERE id = ?').get(payload.sub);
+        if (!admin) {
+          res.status(401).json({ code: 'ADMIN_NOT_FOUND', error: 'Administrator not found.' });
+          return;
+        }
+        res.json({ role: 'admin', user: admin });
         return;
       }
-      res.json({ role: 'admin', user: admin });
-      return;
-    }
 
-    const student = db
-      .prepare(
-        'SELECT id, student_id, full_name, email, phone, avatar_url, must_change_password, status, valid_from, valid_until, archived_at, last_login_at, created_at FROM students WHERE id = ?'
-      )
-      .get(payload.sub) as (AuthedRequest['studentRow'] & { archived_at?: string | null }) | undefined;
-    if (!student || student.archived_at || student.status !== 'active' || isAccountExpired(student.valid_from, student.valid_until).expired) {
-      res.status(403).json({ error: 'Student account inactive or expired.' });
-      return;
+      const student = db
+        .prepare(
+          'SELECT id, student_id, full_name, email, phone, avatar_url, must_change_password, status, valid_from, valid_until, archived_at, last_login_at, created_at FROM students WHERE id = ?'
+        )
+        .get(payload.sub) as (AuthedRequest['studentRow'] & { archived_at?: string | null }) | undefined;
+      if (!student) {
+        res.status(401).json({ code: 'STUDENT_NOT_FOUND', error: 'Student account not found.' });
+        return;
+      }
+      const gateError = formatStudentAccountGate(student);
+      if (gateError) {
+        res.status(gateError.status).json({ code: gateError.code, error: gateError.error });
+        return;
+      }
+      const { archived_at: _archivedAt, ...safeStudent } = student;
+      res.json({ role: 'student', user: safeStudent });
+    } catch (err) {
+      logAuthError('AUTH_SESSION_CHECK_FAILED', '/api/auth/me', err);
+      res.status(500).json({ code: 'AUTH_SESSION_CHECK_FAILED', error: 'Unable to verify session.' });
     }
-    res.json({ role: 'student', user: student });
   });
 
   router.post('/auth/student/change-password', requireStudent, (req: AuthedRequest, res) => {
-    const { currentPassword, newPassword } = req.body ?? {};
-    const student = db
-      .prepare('SELECT id, password_hash FROM students WHERE id = ?')
-      .get(req.studentRow!.id) as { id: number; password_hash: string };
+    try {
+      const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+      const currentPassword = String(body.currentPassword || '');
+      const newPassword = String(body.newPassword || '');
+      const student = db
+        .prepare('SELECT id, password_hash FROM students WHERE id = ?')
+        .get(req.studentRow!.id) as { id: number; password_hash: string | null } | undefined;
 
-    if (!verifyPassword(String(currentPassword || ''), student.password_hash)) {
-      res.status(400).json({ error: 'Current password is incorrect.' });
-      return;
-    }
-    const pwCheck = validatePasswordStrength(String(newPassword || ''));
-    if (!pwCheck.valid) {
-      res.status(400).json({ error: pwCheck.reason });
-      return;
-    }
+      if (!student || !verifyPassword(currentPassword, student.password_hash)) {
+        res.status(400).json({ code: 'INVALID_CURRENT_PASSWORD', error: 'Current password is incorrect.' });
+        return;
+      }
+      const pwCheck = validatePasswordStrength(newPassword);
+      if (!pwCheck.valid) {
+        res.status(400).json({ code: 'WEAK_PASSWORD', error: pwCheck.reason });
+        return;
+      }
 
-    const now = new Date().toISOString();
-    db.prepare('UPDATE students SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(
-      hashPassword(String(newPassword)),
-      now,
-      student.id
-    );
-    writeAuditLog(db, 'student', req.studentRow!.student_id, 'STUDENT_PASSWORD_CHANGED', 'student', String(student.id));
-    res.json({ ok: true });
+      const now = new Date().toISOString();
+      db.prepare('UPDATE students SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(
+        hashPassword(newPassword),
+        now,
+        student.id
+      );
+      try {
+        writeAuditLog(db, 'student', req.studentRow!.student_id, 'STUDENT_PASSWORD_CHANGED', 'student', String(student.id));
+      } catch (auditErr) {
+        logAuthError('AUTH_AUDIT_WRITE_FAILED', '/api/auth/student/change-password', auditErr);
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      logAuthError('AUTH_CHANGE_PASSWORD_FAILED', '/api/auth/student/change-password', err);
+      res.status(500).json({ code: 'AUTH_CHANGE_PASSWORD_FAILED', error: 'Unable to update password right now.' });
+    }
   });
 
   // ==================== STUDENT ENDPOINTS ====================

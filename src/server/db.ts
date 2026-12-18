@@ -28,6 +28,16 @@ export function isReadOnlyRuntime(): boolean {
   return cachedReadOnlyEnv;
 }
 
+export class DatabaseInitError extends Error {
+  code: 'DB_COPY_FAILED' | 'DB_OPEN_FAILED' | 'DB_MIGRATION_FAILED';
+
+  constructor(code: 'DB_COPY_FAILED' | 'DB_OPEN_FAILED' | 'DB_MIGRATION_FAILED', message: string, cause?: unknown) {
+    super(message, cause !== undefined ? { cause } : undefined);
+    this.name = 'DatabaseInitError';
+    this.code = code;
+  }
+}
+
 export function getDbPath(): string {
   const bundledDir = path.resolve(process.cwd(), 'data');
   const bundledDb = path.join(bundledDir, 'balixa.db');
@@ -41,13 +51,31 @@ export function getDbPath(): string {
   fs.mkdirSync(tmpDir, { recursive: true });
   const tmpDb = path.join(tmpDir, 'balixa.db');
 
-  // Seed writable /tmp SQLite database from bundled data/balixa.db once per cold start
-  if (!fs.existsSync(tmpDb) && fs.existsSync(bundledDb)) {
-    fs.copyFileSync(bundledDb, tmpDb);
-    for (const suffix of ['-wal', '-shm']) {
-      if (fs.existsSync(`${bundledDb}${suffix}`)) {
-        fs.copyFileSync(`${bundledDb}${suffix}`, `${tmpDb}${suffix}`);
+  const tmpNeedsSeed =
+    !fs.existsSync(tmpDb) ||
+    (() => {
+      try {
+        return fs.statSync(tmpDb).size === 0;
+      } catch {
+        return true;
       }
+    })();
+
+  // Seed writable /tmp SQLite database atomically from bundled data/balixa.db once per cold start
+  if (tmpNeedsSeed && fs.existsSync(bundledDb)) {
+    try {
+      const stagedDb = `${tmpDb}.tmp-${process.pid}-${Date.now()}`;
+      fs.copyFileSync(bundledDb, stagedDb);
+      for (const suffix of ['-wal', '-shm']) {
+        const srcSidecar = `${bundledDb}${suffix}`;
+        const dstSidecar = `${tmpDb}${suffix}`;
+        if (fs.existsSync(srcSidecar) && fs.statSync(srcSidecar).size > 0) {
+          fs.copyFileSync(srcSidecar, dstSidecar);
+        }
+      }
+      fs.renameSync(stagedDb, tmpDb);
+    } catch (err) {
+      throw new DatabaseInitError('DB_COPY_FAILED', 'Failed to stage database into temporary runtime directory.', err);
     }
   }
   return tmpDb;
@@ -63,11 +91,22 @@ function ensureColumn(db: Database.Database, table: string, column: string, defi
 export function getDb(): Database.Database {
   if (dbInstance) return dbInstance;
 
-  const db = new Database(getDbPath());
-  db.pragma(isReadOnlyRuntime() ? 'journal_mode = DELETE' : 'journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
+  let db: Database.Database;
+  try {
+    db = new Database(getDbPath());
+    try {
+      db.pragma(isReadOnlyRuntime() ? 'journal_mode = DELETE' : 'journal_mode = WAL');
+    } catch {
+      // If WAL-to-DELETE conversion encounters a read-only sidecar edge case, continue safely
+    }
+    db.pragma('foreign_keys = ON');
+  } catch (err) {
+    if (err instanceof DatabaseInitError) throw err;
+    throw new DatabaseInitError('DB_OPEN_FAILED', 'Unable to open SQLite database.', err);
+  }
 
-  db.exec(`
+  try {
+    db.exec(`
     CREATE TABLE IF NOT EXISTS system_config (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
@@ -753,6 +792,15 @@ export function getDb(): Database.Database {
 
   dbInstance = db;
   return db;
+  } catch (err) {
+    try {
+      db.close();
+    } catch {
+      // ignore close error
+    }
+    if (err instanceof DatabaseInitError) throw err;
+    throw new DatabaseInitError('DB_MIGRATION_FAILED', 'Database schema verification failed.', err);
+  }
 }
 
 export function getSystemConfig(db: Database.Database): Record<string, string> {

@@ -40,11 +40,14 @@ export function hashPassword(password: string): string {
   return `${salt}:${derived}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+export function verifyPassword(password: string, storedHash: string | null | undefined): boolean {
+  if (typeof password !== 'string' || typeof storedHash !== 'string' || !storedHash) {
+    return false;
+  }
   const parts = storedHash.split(':');
   if (parts.length !== 2) return false;
   const [salt, expectedHex] = parts;
-  if (!salt || !expectedHex) return false;
+  if (!salt || !expectedHex || !/^[0-9a-f]+$/i.test(expectedHex)) return false;
   try {
     const derived = crypto.scryptSync(password, salt, 64);
     const expected = Buffer.from(expectedHex, 'hex');
