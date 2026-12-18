@@ -18,19 +18,6 @@ function getSigningSecret(): string {
   const envSecret = process.env.SESSION_SECRET?.trim();
   if (envSecret && envSecret.length >= 16) return envSecret;
   if (runtimeDbSigningSecret) return runtimeDbSigningSecret;
-
-  // Deterministic deployment fallback across cold-start lambdas when runtime env exists
-  const deploymentSeed = [
-    process.env.VERCEL_PROJECT_PRODUCTION_URL,
-    process.env.VERCEL_URL,
-    process.env.ADMIN_EMAIL,
-    process.env.ADMIN_PASSWORD,
-  ]
-    .filter(Boolean)
-    .join('|');
-  if (deploymentSeed.length >= 8) {
-    return crypto.createHash('sha256').update(`balixa-session:${deploymentSeed}`).digest('hex');
-  }
   return EPHEMERAL_SECRET;
 }
 
