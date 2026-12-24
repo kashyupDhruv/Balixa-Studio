@@ -12,11 +12,6 @@ import {
 } from './components/PublicVerificationAndPages';
 import { StudentPortal } from './components/StudentPortal';
 import { apiJson, setAuthToken } from './lib/api';
-import {
-  resolveActiveSession,
-  signOutFirebase,
-  subscribeAuthState,
-} from './lib/firebase/authService';
 import type {
   AdditionalCourseItem,
   BranchItem,
@@ -220,30 +215,25 @@ export default function App() {
     const isVerificationPath =
       initialParsed.route === 'verify_student' || initialParsed.route === 'verify_certificate';
 
-    const unsubscribe = subscribeAuthState(async (fbUser) => {
-      if (isVerificationPath) return;
-      if (!fbUser) {
-        setAuthToken(null);
-        return;
-      }
-      try {
-        const session = await resolveActiveSession(fbUser);
-        if (!session) return;
-        const idToken = await fbUser.getIdToken();
-        setAuthToken(idToken);
-        if (session.role === 'student') {
-          setStudentUser(session.user as StudentProfile);
-          setAdminUser(null);
-          setRoute('student');
-        } else {
-          setAdminUser(session.user as AdminUser);
-          setStudentUser(null);
-          setRoute('admin');
-        }
-      } catch {
-        setAuthToken(null);
-      }
-    });
+    let active = true;
+    if (!isVerificationPath) {
+      apiJson<{ role: 'admin' | 'student'; user: AdminUser | StudentProfile }>('/api/auth/me')
+        .then((session) => {
+          if (!active || !session?.user) return;
+          if (session.role === 'student') {
+            setStudentUser(session.user as StudentProfile);
+            setAdminUser(null);
+            setRoute('student');
+          } else {
+            setAdminUser(session.user as AdminUser);
+            setStudentUser(null);
+            setRoute('admin');
+          }
+        })
+        .catch(() => {
+          // Not signed in yet
+        });
+    }
 
     let splashTimer: ReturnType<typeof setTimeout> | undefined;
     if (!skipSplash && initialParsed.route === 'landing') {
@@ -251,14 +241,14 @@ export default function App() {
     }
 
     return () => {
-      unsubscribe();
+      active = false;
       if (splashTimer) clearTimeout(splashTimer);
     };
   }, [loadPublicLanding, skipSplash, initialParsed.route]);
 
   const handleLogout = async () => {
     try {
-      await signOutFirebase();
+      await apiJson('/api/auth/logout', { method: 'POST' });
     } catch {
       // ensure local UI session clears even if offline
     }

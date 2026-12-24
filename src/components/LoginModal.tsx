@@ -1,11 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, MailCheck, Phone, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, Phone, ShieldCheck } from 'lucide-react';
 import { apiJson } from '../lib/api';
-import {
-  resendPortalVerificationEmail,
-  sendPortalPasswordReset,
-  signInWithEmailPasswordForPortal,
-} from '../lib/firebase/authService';
 import { INSTITUTE_CONTACT_PHONE, INSTITUTE_NAME } from '../shared/rules';
 import type { StudentProfile } from '../shared/types';
 import { InstituteLogo } from './BalixaLogo';
@@ -50,7 +45,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
-  const [needsVerification, setNeedsVerification] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -68,67 +62,22 @@ export const LoginView: React.FC<LoginViewProps> = ({
     };
   }, []);
 
-  const handlePasswordReset = async (emailRaw: string) => {
-    setError(null);
-    setInfoMsg(null);
-    const trimmed = emailRaw.trim();
-    if (!trimmed || !trimmed.includes('@')) {
-      setError('Enter your registered email address in the field above, then click "Forgot password?".');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      await sendPortalPasswordReset(trimmed);
-      setInfoMsg(`Password reset link sent to ${trimmed}. Please check your inbox and spam folder.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send password reset email.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleResendVerification = async () => {
-    setError(null);
-    setInfoMsg(null);
-    setSubmitting(true);
-    try {
-      await resendPortalVerificationEmail();
-      setInfoMsg('Verification email sent. Open the link in your inbox, then sign in again.');
-      setNeedsVerification(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to resend verification email.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const handleStudentLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfoMsg(null);
-    setNeedsVerification(false);
     setSubmitting(true);
     try {
-      const value = studentIdentifier.trim();
-      if (value.includes('@')) {
-        const session = await signInWithEmailPasswordForPortal('student', value, studentPassword);
-        const idToken = await session.firebaseUser.getIdToken();
-        onStudentSuccess(idToken, session.user as StudentProfile);
-        return;
-      }
       const res = await apiJson<{ token: string; student: StudentProfile }>('/api/auth/student-login', {
         method: 'POST',
-        body: JSON.stringify({ studentId: value, password: studentPassword }),
+        body: JSON.stringify({ studentId: studentIdentifier.trim(), password: studentPassword }),
       });
       onStudentSuccess(res.token, res.student);
     } catch (err) {
-      if ((err as { code?: string })?.code === 'EMAIL_NOT_VERIFIED') {
-        setNeedsVerification(true);
-      }
       setError(
         err instanceof Error
           ? err.message
-          : 'Unable to sign in. Check your registered email address and password.'
+          : 'Unable to sign in. Check your Student ID or email and password.'
       );
     } finally {
       setSubmitting(false);
@@ -139,7 +88,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
     e.preventDefault();
     setError(null);
     setInfoMsg(null);
-    setNeedsVerification(false);
     setSubmitting(true);
     try {
       if (needsAdminSetup) {
@@ -159,13 +107,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
         onAdminSuccess(res.token, res.admin);
         return;
       }
-      const session = await signInWithEmailPasswordForPortal('admin', adminEmail.trim(), adminPassword);
-      const idToken = await session.firebaseUser.getIdToken();
-      onAdminSuccess(idToken, session.user as AdminUser);
+      const res = await apiJson<{ token: string; admin: AdminUser }>('/api/auth/admin-login', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: adminEmail.trim(),
+          password: adminPassword,
+        }),
+      });
+      onAdminSuccess(res.token, res.admin);
     } catch (err) {
-      if ((err as { code?: string })?.code === 'EMAIL_NOT_VERIFIED') {
-        setNeedsVerification(true);
-      }
       setError(err instanceof Error ? err.message : 'Unable to sign in as administrator.');
     } finally {
       setSubmitting(false);
@@ -216,7 +166,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 setTab('student');
                 setError(null);
                 setInfoMsg(null);
-                setNeedsVerification(false);
               }}
               className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
                 tab === 'student'
@@ -234,7 +183,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 setTab('admin');
                 setError(null);
                 setInfoMsg(null);
-                setNeedsVerification(false);
               }}
               className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
                 tab === 'admin'
@@ -249,20 +197,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {error && (
             <div
               role="alert"
-              className="mb-5 px-4 py-3 rounded-xl border border-red-300 bg-red-50 text-xs text-red-800 font-medium leading-relaxed space-y-2"
+              className="mb-5 px-4 py-3 rounded-xl border border-red-300 bg-red-50 text-xs text-red-800 font-medium leading-relaxed"
             >
               <p>{error}</p>
-              {needsVerification && (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={handleResendVerification}
-                  className="inline-flex items-center gap-1.5 font-semibold text-[#142B50] underline hover:opacity-80 disabled:opacity-50"
-                >
-                  <MailCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                  Resend Verification Email
-                </button>
-              )}
             </div>
           )}
 
@@ -298,14 +235,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <label htmlFor="login-student-password" className="block text-xs font-semibold text-[#142B50]">
                     Password
                   </label>
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => handlePasswordReset(studentIdentifier)}
-                    className="text-[11px] font-semibold text-[#142B50] hover:underline disabled:opacity-50"
-                  >
-                    Forgot password?
-                  </button>
+                  <span className="text-[11px] text-[#747B86]">Forgot? Ask office</span>
                 </div>
                 <div className="relative">
                   <input
@@ -394,16 +324,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <label htmlFor="login-admin-password" className="block text-xs font-semibold text-[#142B50]">
                     Password
                   </label>
-                  {!needsAdminSetup && (
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => handlePasswordReset(adminEmail)}
-                      className="text-[11px] font-semibold text-[#142B50] hover:underline disabled:opacity-50"
-                    >
-                      Forgot password?
-                    </button>
-                  )}
                 </div>
                 <div className="relative">
                   <input

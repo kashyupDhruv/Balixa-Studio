@@ -63,7 +63,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               {this.props.fallbackTitle || 'Unable to display this section'}
             </h2>
             <p className="text-xs text-[#252A32] leading-relaxed">
-              A data or rendering issue prevented this view from loading. Your Firestore records are safe and unchanged.
+              A data or rendering issue prevented this view from loading. Your database records are safe and unchanged.
             </p>
           </div>
         </div>

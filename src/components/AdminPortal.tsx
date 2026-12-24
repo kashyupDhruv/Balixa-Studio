@@ -17,7 +17,6 @@ import {
   X,
 } from 'lucide-react';
 import { apiJson, formatDateShort } from '../lib/api';
-import { syncMissingDefaultsToFirestore } from '../lib/firebase/seedSync';
 import type { AdmissionEnquiryItem, CourseItem, NotificationItem } from '../shared/types';
 import { InstituteLogo } from './BalixaLogo';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -173,7 +172,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           maxVideoUploadMb: Number(maxVideoUploadMb),
         }),
       });
-      onNotify('Platform configuration saved to Cloud Firestore.', 'ok');
+      onNotify('Platform configuration saved to PostgreSQL.', 'ok');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to update settings.', 'err');
     } finally {
@@ -184,7 +183,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const handleSyncDefaults = async () => {
     setSyncingDefaults(true);
     try {
-      const res = await syncMissingDefaultsToFirestore();
+      const res = await apiJson<{ coursesAdded: number; additionalAdded: number; settingsAdded: number }>(
+        '/api/admin/sync-defaults',
+        { method: 'POST' }
+      );
       await Promise.all([loadAdminOverview(), onCoursesChanged()]);
       onNotify(
         `Sync complete: added ${res.coursesAdded} course(s), ${res.additionalAdded} short course(s), and ${res.settingsAdded} setting(s) without overwriting existing data.`,
@@ -705,7 +707,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <div className="neu-card-static rounded-3xl p-6 sm:p-8 space-y-3">
                 <h2 className="font-display text-base font-bold text-[#142B50]">Initial Catalogue Import</h2>
                 <p className="text-xs text-[#747B86] leading-relaxed">
-                  Import missing default courses and institute configuration into Cloud Firestore without overwriting or resetting any existing records.
+                  Import missing default courses and institute configuration into PostgreSQL without overwriting or resetting any existing records.
                 </p>
                 <div className="pt-1">
                   <button

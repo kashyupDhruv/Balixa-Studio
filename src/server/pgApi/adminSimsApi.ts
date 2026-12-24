@@ -10,10 +10,12 @@ import {
   updateDoc,
   where,
   writeBatch,
-} from 'firebase/firestore';
-import { getActiveAdminContext } from './authService';
+} from '../postgres/store';
+import { queryPg } from '../postgres/client';
+import { hashPassword } from '../security';
+import type { ActiveAdminContext } from './auth';
 import { COLLECTIONS } from './collections';
-import { db } from './config';
+import { db } from '../postgres/store';
 import {
   buildCsvBlob,
   escapeHtml,
@@ -48,7 +50,8 @@ export async function handleAdminSimsFirestore(
   method: string,
   params: URLSearchParams,
   body: Record<string, unknown>,
-  formData?: FormData
+  formData: FormData | undefined,
+  adminCtx: ActiveAdminContext
 ): Promise<{ handled: boolean; data?: unknown; blob?: FirestoreBlobResponse }> {
   const isSimsPath =
     path.startsWith('/api/admin/site-config') ||
@@ -66,7 +69,7 @@ export async function handleAdminSimsFirestore(
 
   if (!isSimsPath) return { handled: false };
 
-  const admin = await getActiveAdminContext();
+  const admin = adminCtx;
   const actor = admin.email;
 
   // ---- SITE CONFIG ----
@@ -519,40 +522,79 @@ export async function handleAdminSimsFirestore(
 
   // ---- STAFF / ADMINS ----
   if (path === '/api/admin/staff' && method === 'GET') {
-    return { handled: true, data: { staff: await readAll(COLLECTIONS.admins, 50) } };
+    const res = await queryPg<{
+      id: string | number;
+      identifier: string;
+      email: string | null;
+      display_name: string | null;
+      admin_role: string | null;
+      status: string;
+      created_at: string;
+    }>(
+      `SELECT id, identifier, email, display_name, admin_role, status, created_at
+       FROM auth_credentials WHERE role = 'admin' ORDER BY id ASC`
+    );
+    const staff = res.rows.map((r) => ({
+      id: Number(r.id),
+      email: r.email || r.identifier,
+      name: r.display_name || 'Staff Admin',
+      role: r.admin_role || 'admin',
+      status: r.status || 'active',
+      created_at: r.created_at,
+    }));
+    return { handled: true, data: { staff } };
   }
   if (path === '/api/admin/staff' && method === 'POST') {
-    const uid = String(body.uid || '').trim();
-    if (!uid) throw new Error('Firebase Auth UID is required to add an additional administrator.');
-    await setDoc(
-      doc(db, COLLECTIONS.admins, safeDocId(uid)),
-      withTimestamps({
-        id: Date.now(),
-        uid,
-        email: String(body.email || '').trim().toLowerCase(),
-        name: String(body.name || 'Staff Admin').trim(),
-        role: String(body.role || 'admin'),
-        status: 'active',
-      })
+    const email = String(body.email || '').trim().toLowerCase();
+    const name = String(body.name || 'Staff Admin').trim() || 'Staff Admin';
+    const role = String(body.role || 'admin').trim() || 'admin';
+    const password = String(body.password || '');
+    if (!email || !email.includes('@')) throw new Error('Enter a valid staff email address.');
+    if (password.length < 8) throw new Error('Staff password must be at least 8 characters.');
+    const hash = hashPassword(password);
+    const inserted = await queryPg<{ id: string | number }>(
+      `INSERT INTO auth_credentials (role, identifier, email, password_hash, display_name, admin_role, status, must_change_password)
+       VALUES ('admin', $1, $1, $2, $3, $4, 'active', FALSE)
+       ON CONFLICT (role, identifier)
+       DO UPDATE SET display_name = EXCLUDED.display_name, admin_role = EXCLUDED.admin_role, password_hash = EXCLUDED.password_hash, status = 'active', updated_at = NOW()
+       RETURNING id`,
+      [email, hash, name, role]
     );
-    return { handled: true, data: { ok: true } };
+    const id = Number(inserted.rows[0]?.id || Date.now());
+    await setDoc(
+      doc(db, COLLECTIONS.admins, safeDocId(email.replace(/[^a-zA-Z0-9]/g, '_'))),
+      withTimestamps({ id, email, name, role, status: 'active' })
+    );
+    return { handled: true, data: { ok: true, id } };
   }
   const staffPatchMatch = path.match(/^\/api\/admin\/staff\/([^/]+)$/);
   if (staffPatchMatch && (method === 'PATCH' || method === 'PUT')) {
     const rawId = decodeURIComponent(staffPatchMatch[1]);
     const numericId = Number(rawId);
-    const allStaff = await readAll(COLLECTIONS.admins, 50);
-    const found =
-      allStaff.find((st) => String(st._docId) === rawId || String(st.uid) === rawId) ||
-      (Number.isFinite(numericId) ? allStaff.find((st) => Number(st.id) === numericId) : undefined);
-    if (!found) throw new Error('Staff account not found.');
-    const nextStatus = String(body.status || 'active');
-    if (String(found.email || '').toLowerCase() === 'devilkashyup@gmail.com' && nextStatus !== 'active') {
+    const nextStatus = String(body.status || 'active').toLowerCase() === 'inactive' ? 'inactive' : 'active';
+    const rowRes = Number.isFinite(numericId)
+      ? await queryPg<{ id: string | number; email: string | null; identifier: string }>(
+          `SELECT id, email, identifier FROM auth_credentials WHERE role = 'admin' AND id = $1 LIMIT 1`,
+          [numericId]
+        )
+      : await queryPg<{ id: string | number; email: string | null; identifier: string }>(
+          `SELECT id, email, identifier FROM auth_credentials WHERE role = 'admin' AND LOWER(identifier) = $1 LIMIT 1`,
+          [rawId.toLowerCase()]
+        );
+    if (rowRes.rows.length === 0) throw new Error('Staff account not found.');
+    const found = rowRes.rows[0];
+    const foundEmail = String(found.email || found.identifier || '').toLowerCase();
+    if (foundEmail === 'devilkashyup@gmail.com' && nextStatus !== 'active') {
       throw new Error('The primary owner administrator account cannot be deactivated.');
     }
-    await updateDoc(
-      doc(db, COLLECTIONS.admins, String(found._docId)),
-      withTimestamps({ status: nextStatus }, false)
+    await queryPg(
+      `UPDATE auth_credentials SET status = $1, updated_at = NOW() WHERE id = $2`,
+      [nextStatus, found.id]
+    );
+    await setDoc(
+      doc(db, COLLECTIONS.admins, safeDocId(foundEmail.replace(/[^a-zA-Z0-9]/g, '_'))),
+      withTimestamps({ status: nextStatus }, false),
+      { merge: true }
     );
     return { handled: true, data: { ok: true } };
   }

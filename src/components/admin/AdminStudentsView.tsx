@@ -447,11 +447,11 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
         method: 'POST',
         body: JSON.stringify({ newPassword: resetPasswordVal }),
       });
-      onNotify(res.message || `Password reset link sent for ${resetTarget.student_id}.`, 'ok');
+      onNotify(res.message || `Password updated for ${resetTarget.student_id}.`, 'ok');
       setResetTarget(null);
       setResetPasswordVal('');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to send password reset email.', 'err');
+      onNotify(err instanceof Error ? err.message : 'Unable to reset student password.', 'err');
     } finally {
       setResetting(false);
     }
@@ -1192,13 +1192,13 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
 
                 <div className="pt-1">
                   {loadingEnrollments && (
-                    <p className="text-[11px] text-[#747B86] mb-1.5">Refreshing current enrollments from Cloud Firestore...</p>
+                    <p className="text-[11px] text-[#747B86] mb-1.5">Refreshing current enrollments from PostgreSQL...</p>
                   )}
                   <CourseMultiSelectPicker
                     label="Assign Courses"
                     selectedIds={assignedCourseIds}
                     onChange={setAssignedCourseIds}
-                    helperText="Loaded live from Cloud Firestore. Select one or more active courses."
+                    helperText="Loaded live from PostgreSQL. Select one or more active courses."
                     onCoursesLoaded={setLiveCourseOptions}
                   />
                 </div>
@@ -1249,25 +1249,43 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                 </button>
               </div>
               <p className="text-xs text-[#747B86] leading-relaxed">
-                A Firebase password reset link will be emailed to{' '}
-                <span className="font-semibold text-[#142B50]">{resetTarget.email || 'the student email on file'}</span>
-                {!resetTarget.email ? ' — please add an email address to this student profile first.' : '.'}
+                Set a new temporary password for{' '}
+                <span className="font-semibold text-[#142B50]">{resetTarget.full_name}</span> ({resetTarget.student_id}).
+                Share it securely with the student.
               </p>
               <form onSubmit={handleResetPassword} className="space-y-4">
+                <div>
+                  <label htmlFor="reset-temp-password" className="block text-xs font-medium text-[#252A32] mb-1">
+                    New Temporary Password
+                  </label>
+                  <input
+                    id="reset-temp-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={resetPasswordVal}
+                    onChange={(e) => setResetPasswordVal(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    className="neu-input w-full px-3 py-2 rounded-xl text-xs"
+                  />
+                </div>
                 <div className="flex justify-end gap-3">
                   <button
                     type="button"
-                    onClick={() => setResetTarget(null)}
+                    onClick={() => {
+                      setResetTarget(null);
+                      setResetPasswordVal('');
+                    }}
                     className="neu-btn-secondary px-4 py-2 rounded-xl text-xs"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    disabled={resetting || !resetTarget.email}
+                    disabled={resetting || resetPasswordVal.trim().length < 6}
                     className="neu-btn-primary px-4 py-2 rounded-xl text-xs font-semibold disabled:opacity-50"
                   >
-                    {resetting ? 'Sending...' : 'Send Password Reset Email'}
+                    {resetting ? 'Updating...' : 'Set Temporary Password'}
                   </button>
                 </div>
               </form>

@@ -1,5 +1,3 @@
-import { dispatchFirestoreApi } from './firebase/firestoreApi';
-
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -11,35 +9,14 @@ export class ApiError extends Error {
   }
 }
 
-const SESSION_TOKEN_KEY = 'bfctc_session_token';
-
-function readStoredToken(): string | null {
-  try {
-    return typeof window !== 'undefined' ? window.sessionStorage.getItem(SESSION_TOKEN_KEY) : null;
-  } catch {
-    return null;
-  }
-}
-
-let inMemoryAuthToken: string | null = readStoredToken();
+let inMemoryAuthToken: string | null = null;
 
 export function setAuthToken(token: string | null): void {
   inMemoryAuthToken = token;
-  try {
-    if (typeof window !== 'undefined') {
-      if (token) {
-        window.sessionStorage.setItem(SESSION_TOKEN_KEY, token);
-      } else {
-        window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
-      }
-    }
-  } catch {
-    // ignore restricted storage contexts
-  }
 }
 
 export function getAuthToken(): string | null {
-  return inMemoryAuthToken ?? readStoredToken();
+  return inMemoryAuthToken;
 }
 
 async function parseErrorResponse(res: Response): Promise<never> {
@@ -64,14 +41,8 @@ export async function apiJson<T = unknown>(
   url: string,
   options: RequestInit & { token?: string | null } = {}
 ): Promise<T> {
-  if (url.startsWith('/api/')) {
-    const fsResult = await dispatchFirestoreApi(url, options);
-    if (fsResult.handled) {
-      return fsResult.data as T;
-    }
-  }
-
   const headers = new Headers(options.headers || {});
+  headers.set('X-Requested-With', 'fetch');
   const token = options.token !== undefined ? options.token : getAuthToken();
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
@@ -83,6 +54,7 @@ export async function apiJson<T = unknown>(
   const res = await fetch(url, {
     ...options,
     headers,
+    credentials: 'same-origin',
   });
 
   if (!res.ok) {
@@ -99,20 +71,13 @@ export async function apiBlob(
   url: string,
   tokenOverride?: string | null
 ): Promise<{ blob: Blob; contentType: string; filename: string | null }> {
-  if (url.startsWith('/api/')) {
-    const fsResult = await dispatchFirestoreApi(url, { method: 'GET' });
-    if (fsResult.handled && fsResult.blob) {
-      return fsResult.blob;
-    }
-  }
-
   const headers = new Headers();
   const token = tokenOverride !== undefined ? tokenOverride : getAuthToken();
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(url, { headers });
+  const res = await fetch(url, { headers, credentials: 'same-origin' });
   if (!res.ok) {
     return parseErrorResponse(res);
   }

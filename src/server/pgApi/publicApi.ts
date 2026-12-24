@@ -7,12 +7,13 @@ import {
   query,
   setDoc,
   where,
-} from 'firebase/firestore';
+} from '../postgres/store';
 import { INSTITUTE_CONTACT_PHONE, INSTITUTE_NAME } from '../../shared/rules';
 import type { CourseItem, PublicShowcaseProject } from '../../shared/types';
 import { COLLECTIONS } from './collections';
-import { db } from './config';
-import { handleFirestoreError, OperationType } from './errors';
+import { db } from '../postgres/store';
+const OperationType = { CREATE: 'create', UPDATE: 'update', DELETE: 'delete', LIST: 'list', GET: 'get', WRITE: 'write' } as const;
+function handleFirestoreError(err: unknown, op: string, p: string): never { const msg = err instanceof Error ? err.message : String(err); throw new Error(`Database ${op} failed (${p}): ${msg}`); }
 import { nowIso, safeDocId, safeJsonParse, withTimestamps } from './helpers';
 
 export const DEFAULT_SITE_CONFIG = {
@@ -80,7 +81,7 @@ export async function handlePublicFirestoreGet(path: string, params: URLSearchPa
       ]);
 
       const courses = coursesSnap.docs
-        .map((d) => d.data() as CourseItem)
+        .map((d) => d.data() as unknown as CourseItem)
         .filter((c) => c.publish_status !== 'draft' && c.publish_status !== 'archived')
         .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
 
@@ -89,7 +90,7 @@ export async function handlePublicFirestoreGet(path: string, params: URLSearchPa
         return { courses: publicCourses };
       }
 
-      const showcase = (projectsSnap?.docs || []).map((d) => d.data() as PublicShowcaseProject);
+      const showcase = (projectsSnap?.docs || []).map((d) => d.data() as unknown as PublicShowcaseProject);
       return { courses, showcase };
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, COLLECTIONS.courses);
@@ -402,3 +403,18 @@ export async function handlePublicFirestoreWrite(
 
   return undefined;
 }
+
+export async function handlePublicFirestoreRequest(
+  path: string,
+  method: string,
+  params: URLSearchParams,
+  body: Record<string, unknown>
+): Promise<{ handled: boolean; data?: unknown }> {
+  if (method === 'GET' || method === 'HEAD') {
+    const data = await handlePublicFirestoreGet(path, params);
+    return data !== undefined ? { handled: true, data } : { handled: false };
+  }
+  const data = await handlePublicFirestoreWrite(path, method, body);
+  return data !== undefined ? { handled: true, data } : { handled: false };
+}
+

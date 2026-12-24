@@ -1,9 +1,9 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+dotenv.config({ path: '.env.local' });
+dotenv.config();
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import { DatabaseInitError, getDb, isReadOnlyRuntime } from './db';
-import { createApiRouter } from './routes';
-import { ensureStorageDirs } from './security';
-import { syncCatalogueAndSeedInitialData } from './seedData';
+import { checkPostgresHealth, DatabaseNotConfiguredError } from './postgres/client';
+import { createPgApiRouter } from './pgApi/router';
 
 let cachedApiApp: Express | null = null;
 
@@ -14,10 +14,6 @@ function isJsonContentType(req: Request): boolean {
 
 export function getApiApp(): Express {
   if (cachedApiApp) return cachedApiApp;
-
-  ensureStorageDirs();
-  const db = getDb();
-  syncCatalogueAndSeedInitialData(db);
 
   const app = express();
   app.set('trust proxy', 1);
@@ -74,18 +70,21 @@ export function getApiApp(): Express {
     next();
   });
 
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '8mb' }));
   app.use(express.urlencoded({ extended: true }));
 
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', async (_req, res) => {
+    const health = await checkPostgresHealth();
     res.json({
-      ok: true,
-      runtime: isReadOnlyRuntime() ? 'serverless' : 'node',
-      database: 'sqlite',
+      ok: health.connected,
+      database: 'postgresql',
+      configured: health.configured,
+      connected: health.connected,
+      ...(health.error ? { error: health.error } : {}),
     });
   });
 
-  app.use('/api', createApiRouter(db));
+  app.use('/api', createPgApiRouter());
 
   // Explicit 404 for unknown API paths so HTML fallback never masks backend errors
   app.use('/api', (_req, res) => {
@@ -101,15 +100,11 @@ export function getApiApp(): Express {
       return;
     }
 
-    if (err instanceof DatabaseInitError) {
-      console.error(
-        '[API_DB_ERROR]',
-        JSON.stringify({ code: err.code, method: req.method, path: req.path, message: err.message })
-      );
+    if (err instanceof DatabaseNotConfiguredError) {
       if (!res.headersSent) {
         res.status(503).json({
           code: err.code,
-          error: 'Database service unavailable. Please try again shortly.',
+          error: err.message,
         });
       }
       return;

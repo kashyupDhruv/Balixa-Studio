@@ -3,9 +3,9 @@ import {
   runTransaction,
   serverTimestamp,
   type DocumentData,
-} from 'firebase/firestore';
+} from '../postgres/store';
+import { db } from '../postgres/store';
 import { COLLECTIONS } from './collections';
-import { db } from './config';
 
 export function nowIso(): string {
   return new Date().toISOString();
@@ -178,12 +178,8 @@ export function dataUrlToBlob(
   const base64 = parts.slice(1).join(',');
   const mimeMatch = meta.match(/^data:([^;]+);base64/i);
   const mimeType = mimeMatch ? mimeMatch[1] : fallbackMime;
-  const binary = typeof atob === 'function' ? atob(base64) : Buffer.from(base64, 'base64').toString('binary');
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return { blob: new Blob([bytes], { type: mimeType }), mimeType };
+  const binary = Buffer.from(base64, 'base64');
+  return { blob: new Blob([binary], { type: mimeType }), mimeType };
 }
 
 export function makePrintableHtmlBlob(title: string, bodyHtml: string): Blob {

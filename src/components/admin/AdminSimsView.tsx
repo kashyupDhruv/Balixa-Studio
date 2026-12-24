@@ -945,7 +945,7 @@ export const AdminSimsView: React.FC<AdminSimsViewProps> = ({
                   required
                   selectedIds={selectedCourseIds}
                   onChange={setSelectedCourseIds}
-                  helperText="Loaded live from Cloud Firestore. Select one or more courses for this admission."
+                  helperText="Loaded live from PostgreSQL. Select one or more courses for this admission."
                   maxHeightClass="max-h-48"
                 />
 

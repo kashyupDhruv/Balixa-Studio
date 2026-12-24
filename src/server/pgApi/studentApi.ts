@@ -10,11 +10,11 @@ import {
   updateDoc,
   where,
   writeBatch,
-} from 'firebase/firestore';
+} from '../postgres/store';
 import { DEFAULT_UPI_ID, DEFAULT_UPI_PAYEE } from '../../shared/rules';
-import { getActiveStudentContext } from './authService';
+import type { ActiveStudentContext } from './auth';
 import { COLLECTIONS } from './collections';
-import { db } from './config';
+import { db } from '../postgres/store';
 import {
   computeDaysRemaining,
   dataUrlToBlob,
@@ -45,11 +45,12 @@ export async function handleStudentFirestoreRequest(
   method: string,
   _params: URLSearchParams,
   body: Record<string, unknown>,
-  formData?: FormData
+  formData: FormData | undefined,
+  studentCtx: ActiveStudentContext
 ): Promise<{ handled: boolean; data?: unknown; blob?: FirestoreBlobResponse }> {
   if (!path.startsWith('/api/student/')) return { handled: false };
 
-  const { uid, docId, profile } = await getActiveStudentContext();
+  const { uid, docId, profile } = studentCtx;
   const sid = Number(profile.id);
 
   if (path === '/api/student/updates/status' && method === 'GET') {
@@ -120,7 +121,12 @@ export async function handleStudentFirestoreRequest(
     return {
       handled: true,
       data: {
-        profile: { ...profile, days_remaining: computeDaysRemaining(profile.valid_until) },
+        profile: {
+          ...profile,
+          days_remaining: computeDaysRemaining(
+            typeof profile.valid_until === 'string' ? profile.valid_until : null
+          ),
+        },
         summary: {
           assignedCourses: assignedCourses.length,
           completedLessons,

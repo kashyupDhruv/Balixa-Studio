@@ -1,5 +1,6 @@
 import React from 'react';
-import bfCrestLogo from '../assets/images/bf_institute_logo_1797657653369.jpg';
+
+const SITE_LOGO_SRC = '/assets/aistudio/801785721_18101259452065191_4563604225218471792_n_ea8b0f8f.jpg';
 
 interface BalixaLogoProps {
   size?: number;
@@ -17,14 +18,14 @@ export const InstituteLogo: React.FC<BalixaLogoProps> = ({
   return (
     <span
       style={{ width: size, height: size }}
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DDE1EA] bg-white shadow-[0_4px_12px_rgba(20,43,80,0.12)] ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DDE1EA] bg-white p-0.5 shadow-[0_4px_12px_rgba(20,43,80,0.12)] ${className}`}
     >
       <img
-        src={bfCrestLogo}
+        src={SITE_LOGO_SRC}
         alt="Bright Future Computer Training Centre logo"
         width={size}
         height={size}
-        className="w-full h-full object-cover select-none"
+        className="w-full h-full object-contain select-none"
         draggable={false}
       />
     </span>

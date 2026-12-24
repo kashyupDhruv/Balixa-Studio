@@ -967,7 +967,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
             Courses, Syllabus &amp; Content Manager
           </h1>
           <p className="text-sm text-[#747B86] mt-1">
-            Add, customize, reorder, archive, or delete courses for Bright Future Computer Training Centre. Changes sync live to Firestore, public pages, and student enrollment.
+            Add, customize, reorder, archive, or delete courses for Bright Future Computer Training Centre. Changes sync live to PostgreSQL, public pages, and student enrollment.
           </p>
         </div>
         <button
@@ -2895,7 +2895,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                     {courseModal.course ? `Edit Course: ${courseModal.course.title}` : 'Create New Course'}
                   </h2>
                   <p className="text-xs text-[#747B86] mt-0.5">
-                    Saved directly to Cloud Firestore. Active courses appear in Student Course Assignment and public course pages.
+                    Saved directly to PostgreSQL. Active courses appear in Student Course Assignment and public course pages.
                   </p>
                 </div>
                 <button

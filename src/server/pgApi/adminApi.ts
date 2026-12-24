@@ -12,12 +12,13 @@ import {
   updateDoc,
   where,
   writeBatch,
-} from 'firebase/firestore';
+} from '../postgres/store';
 import { DEFAULT_UPI_ID, DEFAULT_UPI_PAYEE, INSTITUTE_CONTACT_PHONE } from '../../shared/rules';
-import { getActiveAdminContext, provisionStudentAuthAccount, sendPortalPasswordReset } from './authService';
+import { provisionStudentCredential, setStudentPasswordByAdmin, type ActiveAdminContext } from './auth';
 import { COLLECTIONS } from './collections';
-import { db } from './config';
-import { handleFirestoreError, OperationType } from './errors';
+import { db } from '../postgres/store';
+const OperationType = { CREATE: 'create', UPDATE: 'update', DELETE: 'delete', LIST: 'list', GET: 'get', WRITE: 'write' } as const;
+function handleFirestoreError(err: unknown, op: string, p: string): never { const msg = err instanceof Error ? err.message : String(err); throw new Error(`Database ${op} failed (${p}): ${msg}`); }
 import {
   buildCsvBlob,
   computeDaysRemaining,
@@ -213,12 +214,13 @@ export async function handleAdminFirestoreRequest(
   method: string,
   params: URLSearchParams,
   body: Record<string, unknown>,
-  formData?: FormData
+  formData: FormData | undefined,
+  adminCtx: ActiveAdminContext
 ): Promise<{ handled: boolean; data?: unknown; blob?: FirestoreBlobResponse }> {
-  const simsRes = await handleAdminSimsFirestore(path, method, params, body, formData);
+  const simsRes = await handleAdminSimsFirestore(path, method, params, body, formData, adminCtx);
   if (simsRes.handled) return simsRes;
 
-  const admin = await getActiveAdminContext();
+  const admin = adminCtx;
   const actor = admin.email;
 
   // ---- OVERVIEW ----
@@ -535,9 +537,9 @@ export async function handleAdminFirestoreRequest(
     const initialPassword = String(body.temporaryPassword || body.password || '').trim();
     let authAccountCreated = false;
     let authAccountNote = '';
-    if (email && initialPassword.length >= 6) {
+    if (initialPassword.length >= 6) {
       try {
-        const provisioned = await provisionStudentAuthAccount(email, initialPassword);
+        const provisioned = await provisionStudentCredential(generatedId, code, email || null, initialPassword, String(body.fullName || body.full_name || 'Student'), true);
         if (provisioned?.uid) {
           authAccountCreated = true;
           await updateDoc(studentDocRef, { authUid: provisioned.uid });
@@ -972,16 +974,21 @@ export async function handleAdminFirestoreRequest(
       const found = await findDocByNumericId(COLLECTIONS.students, Number(body.studentId));
       targetEmail = String(found?.data?.email || '').trim();
     }
-    if (!targetEmail || !targetEmail.includes('@')) {
-      throw new Error('This student does not have a registered email address on file. Add an email to their profile first.');
+    const studentPk = resetPwMatch ? parseNumberId(resetPwMatch[1]) : Number(body.studentId || 0);
+    const newPass = String(body.newPassword || body.temporaryPassword || body.password || '').trim();
+    if (!studentPk) {
+      throw new Error('Student ID is required to reset password.');
     }
-    await sendPortalPasswordReset(targetEmail);
-    await logAdminAudit(actor, 'send_password_reset', 'student', resetPwMatch ? resetPwMatch[1] : String(body.studentId || targetEmail), { email: targetEmail });
+    if (newPass.length < 6) {
+      throw new Error('Provide a temporary password of at least 6 characters.');
+    }
+    await setStudentPasswordByAdmin(studentPk, newPass);
+    await logAdminAudit(actor, 'reset_student_password', 'student', studentPk, { email: targetEmail || null });
     return {
       handled: true,
       data: {
         ok: true,
-        message: `Password reset email sent to ${targetEmail}.`,
+        message: 'Temporary password updated in PostgreSQL. Share it securely with the student.',
       },
     };
   }
@@ -1029,14 +1036,21 @@ export async function handleAdminFirestoreRequest(
         continue;
       }
       try {
-        await handleAdminFirestoreRequest('/api/admin/students', 'POST', new URLSearchParams(), {
-          student_id: row.student_id || '',
-          full_name: name,
-          email: row.email || '',
-          phone: row.phone || '',
-          valid_from: row.valid_from || nowIso().slice(0, 10),
-          valid_until: row.valid_until || '2027-12-31',
-        });
+        await handleAdminFirestoreRequest(
+          '/api/admin/students',
+          'POST',
+          new URLSearchParams(),
+          {
+            student_id: row.student_id || '',
+            full_name: name,
+            email: row.email || '',
+            phone: row.phone || '',
+            valid_from: row.valid_from || nowIso().slice(0, 10),
+            valid_until: row.valid_until || '2027-12-31',
+          },
+          undefined,
+          adminCtx
+        );
         importedCount += 1;
       } catch {
         skippedCount += 1;

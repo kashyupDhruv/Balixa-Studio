@@ -50,7 +50,7 @@ export const CourseMultiSelectPicker: React.FC<CourseMultiSelectPickerProps> = (
       setError(
         err instanceof Error
           ? err.message
-          : 'Unable to load courses from Cloud Firestore. Please check connection and retry.'
+          : 'Unable to load courses from PostgreSQL. Please check connection and retry.'
       );
     } finally {
       setLoading(false);
@@ -114,7 +114,7 @@ export const CourseMultiSelectPicker: React.FC<CourseMultiSelectPickerProps> = (
             type="button"
             onClick={fetchCourses}
             disabled={loading}
-            aria-label="Refresh courses from Firestore"
+            aria-label="Refresh courses from PostgreSQL"
             className="neu-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium disabled:opacity-60"
           >
             <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -170,7 +170,7 @@ export const CourseMultiSelectPicker: React.FC<CourseMultiSelectPickerProps> = (
       {loading ? (
         <div className="neu-inset rounded-xl px-4 py-6 flex items-center justify-center gap-2 text-xs text-[#747B86]">
           <Loader2 className="w-4 h-4 animate-spin text-[#142B50]" aria-hidden="true" />
-          <span>Loading courses from Cloud Firestore...</span>
+          <span>Loading courses from PostgreSQL...</span>
         </div>
       ) : error ? (
         <div
@@ -195,7 +195,7 @@ export const CourseMultiSelectPicker: React.FC<CourseMultiSelectPickerProps> = (
           <BookOpen className="w-5 h-5 text-[#747B86] mx-auto" aria-hidden="true" />
           <p className="text-xs font-semibold text-[#142B50]">No courses available</p>
           <p className="text-[11px] text-[#747B86] leading-relaxed">
-            No active courses were found in Cloud Firestore. Create courses in Course Builder or use{' '}
+            No active courses were found in PostgreSQL. Create courses in Course Builder or use{' '}
             <span className="font-semibold text-[#142B50]">Import Missing Default Courses</span> inside Admin Settings.
           </p>
         </div>
