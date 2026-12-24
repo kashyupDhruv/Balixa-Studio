@@ -325,19 +325,50 @@ export async function handleAdminSimsFirestore(
   // ---- ID CARDS ----
   if (path === '/api/admin/id-cards' && method === 'GET') {
     const cards = await readAll(COLLECTIONS.idCards, 500);
-    return { handled: true, data: { cards: cards.sort((a, b) => Number(b.id || 0) - Number(a.id || 0)) } };
+    return {
+      handled: true,
+      data: {
+        cards: cards
+          .map((c): Record<string, unknown> => ({
+            ...c,
+            student_name: String(c.student_name_snapshot || c.student_name || ''),
+            student_code: String(c.student_code_snapshot || c.student_code || ''),
+          }))
+          .sort((a, b) => Number(b.id || 0) - Number(a.id || 0)),
+      },
+    };
   }
   if ((path === '/api/admin/id-cards' || path === '/api/admin/id-cards/bulk-generate') && method === 'POST') {
-    const ids: number[] =
-      path.endsWith('/bulk-generate') && Array.isArray(body.studentIds)
+    const isBulk = path.endsWith('/bulk-generate');
+    const onlyMissing = Boolean(body.onlyMissing ?? true);
+    const [allStudents, existingCards] = await Promise.all([
+      readAll(COLLECTIONS.students, 1000),
+      isBulk && onlyMissing ? readAll(COLLECTIONS.idCards, 1000) : Promise.resolve([]),
+    ]);
+    const validStudentCardSet = new Set(
+      existingCards.filter((c) => c.status === 'valid').map((c) => Number(c.student_id))
+    );
+    const ids: number[] = isBulk
+      ? Array.isArray(body.studentIds) && body.studentIds.length > 0
         ? body.studentIds.map(Number)
-        : [Number(body.student_id || body.studentId || 0)].filter((n) => n > 0);
+        : allStudents.filter((s) => s.status === 'active').map((s) => Number(s.id))
+      : [Number(body.student_id || body.studentId || 0)].filter((n) => n > 0);
+
     const created: Array<Record<string, unknown>> = [];
+    let skipped = 0;
     for (const sid of ids) {
+      if (isBulk && onlyMissing && validStudentCardSet.has(sid)) {
+        skipped += 1;
+        continue;
+      }
       const s = await findById(COLLECTIONS.students, sid);
-      if (!s) continue;
+      if (!s) {
+        skipped += 1;
+        continue;
+      }
       const id = await nextAdminNumericId(COLLECTIONS.idCards);
       const token = randomToken('BFID');
+      const cardNumber = `BF-ID-${String(id).padStart(4, '0')}`;
       const cardData = withTimestamps({
         id,
         student_id: sid,
@@ -345,21 +376,34 @@ export async function handleAdminSimsFirestore(
         student_name_snapshot: String(s.data.full_name || ''),
         student_code_snapshot: String(s.data.student_id || ''),
         photo_data_url: s.data.photo_data_url || null,
-        card_number: `BF-ID-${String(id).padStart(4, '0')}`,
+        card_number: cardNumber,
         verification_token: token,
-        template_key: String(body.template_key || 'royal_gold'),
+        template_key: String(body.template_key || body.templateKey || 'royal_gold'),
         orientation: String(body.orientation || 'horizontal'),
         issue_date: nowIso().slice(0, 10),
-        valid_until: String(s.data.valid_until || '2027-12-31'),
-        primary_course_title: String(body.primary_course_title || ''),
-        batch_name: String(body.batch_name || ''),
+        valid_until: String(body.valid_until || body.validUntil || s.data.valid_until || '2027-12-31'),
+        primary_course_title: String(body.primary_course_title || body.primaryCourseTitle || ''),
+        batch_name: String(body.batch_name || body.batchName || ''),
+        emergency_contact: String(body.emergency_contact || body.emergencyContact || ''),
+        is_reissue: Boolean(body.is_reissue || body.isReissue),
         status: 'valid',
         generated_by: actor,
       });
       await setDoc(doc(db, COLLECTIONS.idCards, safeDocId(token)), cardData);
       created.push(cardData);
     }
-    return { handled: true, data: { ok: true, card: created[0] || null, count: created.length } };
+    return {
+      handled: true,
+      data: {
+        ok: true,
+        id: created[0] ? Number(created[0].id) : null,
+        cardNumber: created[0] ? String(created[0].card_number) : '',
+        card: created[0] || null,
+        count: created.length,
+        generated: created.length,
+        skipped,
+      },
+    };
   }
   const idCardPdfMatch = path.match(/^\/api\/admin\/id-cards\/(\d+)\/pdf$/);
   if (idCardPdfMatch && method === 'GET') {
@@ -383,7 +427,19 @@ export async function handleAdminSimsFirestore(
   if (idCardMatch && method === 'PUT') {
     const found = await findById(COLLECTIONS.idCards, parseNumberId(idCardMatch[1]));
     if (!found) throw new Error('ID Card not found.');
-    await updateDoc(doc(db, COLLECTIONS.idCards, found.docId), withTimestamps(body, false));
+    const patch: Record<string, unknown> = {};
+    if (body.templateKey !== undefined || body.template_key !== undefined) patch.template_key = String(body.templateKey ?? body.template_key);
+    if (body.orientation !== undefined) patch.orientation = String(body.orientation);
+    if (body.primaryCourseTitle !== undefined || body.primary_course_title !== undefined) {
+      patch.primary_course_title = String(body.primaryCourseTitle ?? body.primary_course_title);
+    }
+    if (body.batchName !== undefined || body.batch_name !== undefined) patch.batch_name = String(body.batchName ?? body.batch_name);
+    if (body.validUntil !== undefined || body.valid_until !== undefined) patch.valid_until = String(body.validUntil ?? body.valid_until);
+    if (body.emergencyContact !== undefined || body.emergency_contact !== undefined) {
+      patch.emergency_contact = String(body.emergencyContact ?? body.emergency_contact);
+    }
+    if (body.status !== undefined) patch.status = String(body.status);
+    await updateDoc(doc(db, COLLECTIONS.idCards, found.docId), withTimestamps(patch, false));
     return { handled: true, data: { ok: true } };
   }
 

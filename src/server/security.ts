@@ -3,7 +3,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { UserRole } from '../shared/types';
-import { isReadOnlyRuntime } from './db';
+
+function isReadOnlyRuntime(): boolean {
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.NETLIFY ||
+      process.env.READONLY_RUNTIME
+  );
+}
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 let runtimeDbSigningSecret: string | null = null;
@@ -18,6 +26,13 @@ function getSigningSecret(): string {
   const envSecret = process.env.SESSION_SECRET?.trim();
   if (envSecret && envSecret.length >= 16) return envSecret;
   if (runtimeDbSigningSecret) return runtimeDbSigningSecret;
+  const dbSeed =
+    process.env.DATABASE_URL?.trim() ||
+    process.env.DATABASE_URL_UNPOOLED?.trim() ||
+    process.env.POSTGRES_URL?.trim();
+  if (dbSeed) {
+    return crypto.createHmac('sha256', 'bf-session-key-v1').update(dbSeed).digest('hex');
+  }
   return EPHEMERAL_SECRET;
 }
 

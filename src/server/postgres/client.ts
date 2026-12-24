@@ -48,11 +48,13 @@ export function getPgPool(): Pool {
   if (!connectionString) {
     throw new DatabaseNotConfiguredError();
   }
+  const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
   const config: PoolConfig = {
     connectionString,
-    max: 10,
-    idleTimeoutMillis: 30_000,
+    max: isServerless ? 3 : 10,
+    idleTimeoutMillis: isServerless ? 10_000 : 30_000,
     connectionTimeoutMillis: 15_000,
+    allowExitOnIdle: isServerless,
   };
   if (shouldUseSsl(connectionString)) {
     config.ssl = { rejectUnauthorized: false };

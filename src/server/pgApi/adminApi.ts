@@ -13,7 +13,15 @@ import {
   where,
   writeBatch,
 } from '../postgres/store';
-import { DEFAULT_UPI_ID, DEFAULT_UPI_PAYEE, INSTITUTE_CONTACT_PHONE } from '../../shared/rules';
+import ExcelJS from 'exceljs';
+import {
+  DEFAULT_UPI_ID,
+  DEFAULT_UPI_PAYEE,
+  INSTITUTE_CONTACT_PHONE,
+  suggestColumnMapping,
+  validateAndNormalizeImportRows,
+} from '../../shared/rules';
+import type { StudentImportFieldKey, StudentImportRowPreview } from '../../shared/types';
 import { provisionStudentCredential, setStudentPasswordByAdmin, type ActiveAdminContext } from './auth';
 import { COLLECTIONS } from './collections';
 import { db } from '../postgres/store';
@@ -1018,42 +1026,201 @@ export async function handleAdminFirestoreRequest(
 
   if (path === '/api/admin/students/import/preview' && method === 'POST' && formData) {
     const file = formData.get('file');
-    if (!(file instanceof File)) throw new Error('Please upload a CSV file.');
-    const text = await file.text();
-    const rows = parseCsvText(text);
-    const headers = rows[0] ? Object.keys(rows[0]) : [];
-    return { handled: true, data: { fileName: file.name, headers, rows: rows.slice(0, 200), totalRows: rows.length } };
+    if (!(file instanceof File)) throw new Error('Please upload a CSV or XLSX spreadsheet.');
+    const lowerName = file.name.toLowerCase();
+    let headers: string[] = [];
+    let rawRows: Array<{ rowNumber: number; cells: Record<string, unknown> }> = [];
+
+    if (lowerName.endsWith('.xlsx')) {
+      const wb = new ExcelJS.Workbook();
+      const arrayBuf = await file.arrayBuffer();
+      await wb.xlsx.load(arrayBuf as unknown as Parameters<typeof wb.xlsx.load>[0]);
+      const sheet = wb.worksheets[0];
+      if (!sheet) throw new Error('The uploaded workbook contains no sheets.');
+      const headerRow = sheet.getRow(1);
+      const colHeaders: string[] = [];
+      headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+        colHeaders[colNumber] = String(cell.text || cell.value || `Column_${colNumber}`).trim();
+      });
+      headers = colHeaders.filter(Boolean);
+      sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+        if (rowNumber === 1) return;
+        const cells: Record<string, unknown> = {};
+        let hasAny = false;
+        colHeaders.forEach((h, colIdx) => {
+          if (!h) return;
+          const v = row.getCell(colIdx).value;
+          const val = v && typeof v === 'object' && 'text' in v ? String((v as { text: unknown }).text) : v;
+          if (val !== null && val !== undefined && String(val).trim() !== '') hasAny = true;
+          cells[h] = val ?? '';
+        });
+        if (hasAny) rawRows.push({ rowNumber, cells });
+      });
+    } else {
+      const text = await file.text();
+      const parsed = parseCsvText(text);
+      headers = parsed[0] ? Object.keys(parsed[0]) : [];
+      rawRows = parsed.slice(0, 500).map((cells, idx) => ({ rowNumber: idx + 2, cells }));
+    }
+
+    const [courses, students] = await Promise.all([
+      readCollectionDocs(COLLECTIONS.courses, 100),
+      readCollectionDocs(COLLECTIONS.students, 1000),
+    ]);
+    const suggestedMapping = suggestColumnMapping(headers);
+    const previewRows = validateAndNormalizeImportRows({
+      rawRows,
+      columnMapping: suggestedMapping,
+      courses: courses.map((c) => ({ id: Number(c.id), slug: String(c.slug || ''), title: String(c.title || '') })),
+      existingStudents: students.map((s) => ({
+        id: Number(s.id),
+        student_id: String(s.student_id || ''),
+        email: s.email ? String(s.email) : null,
+      })),
+    });
+
+    return {
+      handled: true,
+      data: {
+        fileName: file.name,
+        totalRows: previewRows.length,
+        validNewCount: previewRows.filter((r) => r.rowStatus === 'valid_new').length,
+        validUpdateCount: previewRows.filter((r) => r.rowStatus === 'valid_update').length,
+        duplicateCount: previewRows.filter((r) => r.rowStatus === 'duplicate').length,
+        invalidCount: previewRows.filter((r) => r.rowStatus === 'invalid').length,
+        detectedHeaders: headers,
+        suggestedMapping,
+        rows: previewRows,
+      },
+    };
+  }
+
+  if (path === '/api/admin/students/import/remap' && method === 'POST') {
+    const fileName = String(body.fileName || 'students_import.csv');
+    const headers = Array.isArray(body.headers) ? body.headers.map(String) : [];
+    const rawRows = Array.isArray(body.rawRows)
+      ? (body.rawRows as Array<{ rowNumber?: number; cells?: Record<string, unknown> }>).map((r, idx) => ({
+          rowNumber: Number(r.rowNumber || idx + 2),
+          cells: r.cells && typeof r.cells === 'object' ? r.cells : {},
+        }))
+      : [];
+    const columnMapping = (
+      body.columnMapping && typeof body.columnMapping === 'object' ? body.columnMapping : {}
+    ) as Record<string, StudentImportFieldKey | ''>;
+    const [courses, students] = await Promise.all([
+      readCollectionDocs(COLLECTIONS.courses, 100),
+      readCollectionDocs(COLLECTIONS.students, 1000),
+    ]);
+    const previewRows = validateAndNormalizeImportRows({
+      rawRows,
+      columnMapping,
+      courses: courses.map((c) => ({ id: Number(c.id), slug: String(c.slug || ''), title: String(c.title || '') })),
+      existingStudents: students.map((s) => ({
+        id: Number(s.id),
+        student_id: String(s.student_id || ''),
+        email: s.email ? String(s.email) : null,
+      })),
+    });
+    return {
+      handled: true,
+      data: {
+        fileName,
+        totalRows: previewRows.length,
+        validNewCount: previewRows.filter((r) => r.rowStatus === 'valid_new').length,
+        validUpdateCount: previewRows.filter((r) => r.rowStatus === 'valid_update').length,
+        duplicateCount: previewRows.filter((r) => r.rowStatus === 'duplicate').length,
+        invalidCount: previewRows.filter((r) => r.rowStatus === 'invalid').length,
+        detectedHeaders: headers,
+        suggestedMapping: columnMapping,
+        rows: previewRows,
+      },
+    };
   }
 
   if (path === '/api/admin/students/import/execute' && method === 'POST') {
+    const mode = String(body.mode || 'skip_duplicates');
     const rows = Array.isArray(body.rows) ? (body.rows as Array<Record<string, unknown>>) : [];
     let importedCount = 0;
+    let updatedCount = 0;
     let skippedCount = 0;
+    let failedCount = 0;
+    const generatedCredentials: Array<{ studentId: string; fullName: string; temporaryPassword: string }> = [];
+
     for (const row of rows) {
-      const name = String(row.full_name || row.name || '').trim();
+      const previewRow = row as Partial<StudentImportRowPreview>;
+      const norm = previewRow.normalized;
+      if (previewRow.rowStatus === 'invalid') {
+        skippedCount += 1;
+        continue;
+      }
+      if (previewRow.rowStatus === 'duplicate' && mode !== 'update_existing') {
+        skippedCount += 1;
+        continue;
+      }
+      const name = String(norm?.fullName || row.full_name || row.name || '').trim();
       if (!name) {
         skippedCount += 1;
         continue;
       }
+      const email = String(norm?.email || row.email || '').trim();
+      const studentCode = String(norm?.studentId || row.student_id || '').trim();
+      const phone = String(norm?.phone || row.phone || '').trim();
+      const validFrom = String(norm?.validFrom || row.valid_from || nowIso().slice(0, 10));
+      const validUntil = String(norm?.validUntil || row.valid_until || '2027-12-31');
+      const courseIds = Array.isArray(norm?.assignedCourseIds) ? norm.assignedCourseIds : [];
+      const temporaryPassword = norm?.password || undefined;
+
+      if (previewRow.rowStatus === 'valid_update' && mode === 'update_existing' && previewRow.existingStudentIdDb) {
+        try {
+          const existing = await findDocByNumericId(COLLECTIONS.students, previewRow.existingStudentIdDb);
+          if (existing) {
+            await updateDoc(
+              doc(db, COLLECTIONS.students, existing.docId),
+              withTimestamps({ full_name: name, email, phone, valid_from: validFrom, valid_until: validUntil }, false)
+            );
+            updatedCount += 1;
+            continue;
+          }
+        } catch {
+          failedCount += 1;
+          continue;
+        }
+      }
+
+      if (previewRow.rowStatus === 'valid_update' && mode !== 'update_existing') {
+        skippedCount += 1;
+        continue;
+      }
+
       try {
-        await handleAdminFirestoreRequest(
+        const res = await handleAdminFirestoreRequest(
           '/api/admin/students',
           'POST',
           new URLSearchParams(),
           {
-            student_id: row.student_id || '',
+            student_id: studentCode,
             full_name: name,
-            email: row.email || '',
-            phone: row.phone || '',
-            valid_from: row.valid_from || nowIso().slice(0, 10),
-            valid_until: row.valid_until || '2027-12-31',
+            email,
+            phone,
+            valid_from: validFrom,
+            valid_until: validUntil,
+            courseIds,
+            ...(temporaryPassword ? { temporaryPassword } : {}),
           },
           undefined,
           adminCtx
         );
         importedCount += 1;
+        const created = (res.data || {}) as { studentId?: string; student_id?: string; temporaryPassword?: string };
+        if (created.temporaryPassword) {
+          generatedCredentials.push({
+            studentId: created.studentId || created.student_id || studentCode,
+            fullName: name,
+            temporaryPassword: created.temporaryPassword,
+          });
+        }
       } catch {
-        skippedCount += 1;
+        failedCount += 1;
       }
     }
     const histId = await nextAdminNumericId('importHistory');
@@ -1062,17 +1229,28 @@ export async function handleAdminFirestoreRequest(
       withTimestamps({
         id: histId,
         file_name: String(body.fileName || 'students_import.csv'),
-        import_mode: String(body.mode || 'skip_duplicates'),
+        import_mode: mode,
         total_rows: rows.length,
         imported_count: importedCount,
-        updated_count: 0,
+        updated_count: updatedCount,
         skipped_count: skippedCount,
-        failed_count: 0,
+        failed_count: failedCount,
         status: 'completed',
+        error_summary: null,
         imported_by: actor,
       })
     );
-    return { handled: true, data: { ok: true, importedCount, skippedCount, updatedCount: 0, failedCount: 0 } };
+    return {
+      handled: true,
+      data: {
+        ok: true,
+        importedCount,
+        updatedCount,
+        skippedCount,
+        failedCount,
+        generatedCredentials,
+      },
+    };
   }
 
   if (path === '/api/admin/students/import/history' && method === 'GET') {
@@ -2402,11 +2580,15 @@ export async function handleAdminFirestoreRequest(
     const pid = parseNumberId(notePayReviewMatch[1]);
     const found = await findDocByNumericId(COLLECTIONS.payments, pid);
     if (!found) throw new Error('Payment not found.');
-    const status = String(body.status || 'approved');
+    const status = String(body.decision || body.status || 'approved');
+    if (status !== 'approved' && status !== 'rejected') {
+      throw new Error('Payment decision must be approved or rejected.');
+    }
+    const adminRemark = String(body.remark ?? body.admin_remark ?? '').trim();
     const batch = writeBatch(db);
     batch.update(
       doc(db, COLLECTIONS.payments, found.docId),
-      withTimestamps({ status, admin_remark: String(body.admin_remark || ''), reviewed_by: actor, reviewed_at: nowIso() }, false)
+      withTimestamps({ status, admin_remark: adminRemark, reviewed_by: actor, reviewed_at: nowIso() }, false)
     );
     if (status === 'approved') {
       const entId = `ent_${found.data.student_id}_${found.data.course_id}_${found.data.note_id || 'bundle'}`;
@@ -2488,16 +2670,32 @@ export async function handleAdminFirestoreRequest(
     const found = await findDocByNumericId(COLLECTIONS.projects, pid);
     if (!found) throw new Error('Project not found.');
     const status = String(body.status || 'approved');
-    const feedback = String(body.public_feedback || body.private_feedback || '');
+    const privateFeedback = String(body.privateFeedback ?? body.private_feedback ?? '').trim();
+    const publicFeedback = String(body.publicFeedback ?? body.public_feedback ?? '').trim();
+    const feedback = publicFeedback || privateFeedback;
+    const ratingVal = body.rating ? Number(body.rating) : null;
+    const wantPublic = Boolean(body.isPublic ?? body.is_public);
+    const hasConsent = Number(found.data.public_consent ?? 0) === 1;
+    const isPublicNext = status === 'approved' && wantPublic && hasConsent ? 1 : 0;
+    const reviewedAt = nowIso();
     await updateDoc(
       doc(db, COLLECTIONS.projects, found.docId),
       withTimestamps(
         {
           status,
           admin_feedback: feedback,
-          rating: body.rating ? Number(body.rating) : null,
+          rating: ratingVal,
+          is_public: isPublicNext,
+          latest_review: {
+            decision: status,
+            private_feedback: privateFeedback,
+            public_feedback: publicFeedback,
+            rating: ratingVal,
+            reviewed_by: actor,
+            reviewed_at: reviewedAt,
+          },
           reviewed_by: actor,
-          reviewed_at: nowIso(),
+          reviewed_at: reviewedAt,
         },
         false
       )
@@ -2517,9 +2715,10 @@ export async function handleAdminFirestoreRequest(
     const pid = parseNumberId(projShowcaseMatch[1]);
     const found = await findDocByNumericId(COLLECTIONS.projects, pid);
     if (!found) throw new Error('Project not found.');
+    const nextPublic = Boolean(body.isPublic ?? body.is_public);
     await updateDoc(
       doc(db, COLLECTIONS.projects, found.docId),
-      withTimestamps({ is_public: body.is_public ? 1 : 0 }, false)
+      withTimestamps({ is_public: nextPublic ? 1 : 0 }, false)
     );
     return { handled: true, data: { ok: true } };
   }
