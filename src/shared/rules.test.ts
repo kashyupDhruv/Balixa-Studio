@@ -5,21 +5,28 @@ import {
   buildUpiPaymentUri,
   calculateBundlePricing,
   calculateFeeSummary,
+  computeAttendanceStats,
   computeContentFreshnessBadge,
   computeCourseProgress,
   computeStudyPlannerStats,
   computeVersionDiff,
+  evaluateCertificateEligibility,
   evaluateRoadmapStageEligibility,
   filterDroppedProjectFiles,
+  formatAdmissionNumber,
+  formatCertificateCode,
+  formatStudentIdCode,
   inrToPaise,
   isAccountExpired,
   isContentVisibleToStudent,
   isExamWindowOpen,
   isValidSafeHttpUrl,
   neutralizeSpreadsheetCell,
+  normalizeEnquiryMobile,
   paiseToInr,
   parseSpreadsheetDate,
   resolveDbSlugCandidates,
+  resolveIdCardDisplayStatus,
   sanitizeFilename,
   sanitizeRichTextInput,
   scoreAssessmentSubmission,
@@ -413,4 +420,49 @@ test('suggestColumnMapping and validateAndNormalizeImportRows catch duplicates, 
   assert.equal(results[2].rowStatus, 'invalid');
   assert.equal(results[2].errors.some((e) => e.includes('Unknown course')), true);
 });
+
+test('SIMS ID generators, ID card display status, attendance stats, and certificate eligibility are deterministic', () => {
+  assert.equal(formatStudentIdCode('bf', 2026, 7), 'BF-2026-0007');
+  assert.equal(formatAdmissionNumber(2026, 12), 'ADM-2026-0012');
+  assert.equal(formatCertificateCode(2026, 3), 'BF-CERT-2026-0003');
+  assert.equal(normalizeEnquiryMobile('+91 99923-69151'), '9992369151');
+
+  assert.equal(resolveIdCardDisplayStatus({ status: 'valid', validUntil: '2027-01-01', todayIso: '2026-06-15' }), 'Valid');
+  assert.equal(resolveIdCardDisplayStatus({ status: 'valid', validUntil: '2026-06-01', todayIso: '2026-06-15' }), 'Expired');
+  assert.equal(resolveIdCardDisplayStatus({ status: 'revoked', validUntil: '2027-01-01', todayIso: '2026-06-15' }), 'Revoked');
+  assert.equal(resolveIdCardDisplayStatus({ status: 'reissued', validUntil: '2027-01-01', todayIso: '2026-06-15' }), 'Revoked');
+
+  const att = computeAttendanceStats([
+    { status: 'present' },
+    { status: 'present' },
+    { status: 'absent' },
+    { status: 'late' },
+  ]);
+  assert.equal(att.total, 4);
+  assert.equal(att.present, 2);
+  assert.equal(att.percentage, 69);
+
+  const notEligible = evaluateCertificateEligibility({
+    completedLessons: 5,
+    totalLessons: 10,
+    attendancePct: 60,
+    bestAssessmentScore: 55,
+    minAttendancePct: 75,
+    minAssessmentScore: 60,
+  });
+  assert.equal(notEligible.eligible, false);
+  assert.equal(notEligible.reasons.length, 3);
+
+  const eligible = evaluateCertificateEligibility({
+    completedLessons: 10,
+    totalLessons: 10,
+    attendancePct: 85,
+    bestAssessmentScore: 82,
+    minAttendancePct: 75,
+    minAssessmentScore: 60,
+  });
+  assert.equal(eligible.eligible, true);
+  assert.equal(eligible.progressPct, 100);
+});
+
 

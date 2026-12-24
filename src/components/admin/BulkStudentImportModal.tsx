@@ -45,7 +45,7 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = filename || `balixa_student_import_template.${format}`;
+      a.download = filename || `bright_future_student_import_template.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -100,7 +100,9 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
 
   const handleDownloadErrorReport = () => {
     if (!preview) return;
-    const problemRows = preview.rows.filter((r) => r.errors.length > 0 || r.rowStatus === 'invalid' || r.rowStatus === 'duplicate');
+    const problemRows = preview.rows.filter(
+      (r) => r.errors.length > 0 || r.rowStatus === 'invalid' || r.rowStatus === 'duplicate'
+    );
     if (problemRows.length === 0) return;
 
     const headers = ['Row Number', 'Status', 'Student ID', 'Student Name', 'Email', 'Errors'];
@@ -174,13 +176,13 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
         className="fixed inset-0 z-[85] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto"
       >
         <div className="liquid-glass-floating bx-modal-enter w-full max-w-5xl rounded-3xl p-6 sm:p-8 my-auto space-y-5">
-          <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+          <div className="flex items-start justify-between gap-4 border-b border-[#DDE1EA] pb-4">
             <div>
-              <h2 id="bulk-import-title" className="font-display text-xl font-bold text-white flex items-center gap-2">
+              <h2 id="bulk-import-title" className="font-display text-xl font-bold text-[#142B50] flex items-center gap-2">
                 <FileSpreadsheet className="w-5 h-5" aria-hidden="true" />
                 Bulk Student Import (XLSX / CSV)
               </h2>
-              <p className="text-xs text-[#BFC3C9] mt-1">
+              <p className="text-xs text-[#747B86] mt-1">
                 Upload a spreadsheet, verify column mappings, inspect row-level validation, and import in a single atomic transaction.
               </p>
             </div>
@@ -199,8 +201,8 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
             <>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center neu-inset rounded-2xl p-4">
                 <div className="lg:col-span-7 space-y-2">
-                  <p className="text-xs font-semibold text-white">1. Upload Student Spreadsheet (.xlsx or .csv)</p>
-                  <label className="flex items-center justify-center gap-2.5 px-4 py-4 rounded-xl border border-dashed border-white/25 hover:border-white/50 bg-white/[0.02] cursor-pointer text-xs text-[#F5F5F5]">
+                  <p className="text-xs font-semibold text-[#142B50]">1. Upload Student Spreadsheet (.xlsx or .csv)</p>
+                  <label className="flex items-center justify-center gap-2.5 px-4 py-4 rounded-xl border border-dashed border-[#142B50]/30 hover:border-[#142B50] bg-white cursor-pointer text-xs text-[#142B50] font-medium">
                     <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>
                       {uploading
@@ -223,7 +225,7 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
                 </div>
 
                 <div className="lg:col-span-5 space-y-2">
-                  <p className="text-xs font-semibold text-white">Need the formatted template?</p>
+                  <p className="text-xs font-semibold text-[#142B50]">Need the formatted template?</p>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -246,7 +248,7 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
               </div>
 
               {errorMsg && (
-                <div role="alert" className="px-4 py-3 rounded-xl border border-red-400/40 bg-red-500/10 text-xs text-red-200 flex items-center gap-2">
+                <div role="alert" className="px-4 py-3 rounded-xl border border-red-200 bg-red-50 text-xs text-red-700 font-medium flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{errorMsg}</span>
                 </div>
@@ -258,9 +260,9 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
                   <div className="neu-card-static rounded-2xl p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="text-xs font-semibold text-white">2. Column Mapping</p>
-                        <p className="text-[11px] text-[#BFC3C9]">
-                          Verify how spreadsheet columns map to BALIXA STUDIO student fields.
+                        <p className="text-xs font-bold text-[#142B50]">2. Column Mapping</p>
+                        <p className="text-[11px] text-[#747B86]">
+                          Verify how spreadsheet columns map to Bright Future Computer Training Centre student fields.
                         </p>
                       </div>
                       <button
@@ -275,7 +277,7 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
                     <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5 max-h-40 overflow-y-auto pr-1">
                       {preview.detectedHeaders.map((hdr) => (
                         <div key={hdr} className="neu-inset rounded-xl p-2 space-y-1">
-                          <p className="text-[11px] font-mono text-[#BFC3C9] truncate" title={hdr}>
+                          <p className="text-[11px] font-mono text-[#142B50] font-semibold truncate" title={hdr}>
                             {hdr}
                           </p>
                           <select
@@ -304,23 +306,23 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
                   {/* Summary Metrics */}
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     {[
-                      { label: 'Total Rows', value: preview.totalRows, tone: 'text-white' },
-                      { label: 'Valid New', value: preview.validNewCount, tone: 'text-white' },
-                      { label: 'Existing Updates', value: preview.validUpdateCount, tone: 'text-[#D2D5DA]' },
-                      { label: 'Duplicates', value: preview.duplicateCount, tone: 'text-amber-300' },
-                      { label: 'Invalid Rows', value: preview.invalidCount, tone: 'text-red-300' },
+                      { label: 'Total Rows', value: preview.totalRows, tone: 'text-[#142B50]' },
+                      { label: 'Valid New', value: preview.validNewCount, tone: 'text-emerald-700' },
+                      { label: 'Existing Updates', value: preview.validUpdateCount, tone: 'text-[#142B50]' },
+                      { label: 'Duplicates', value: preview.duplicateCount, tone: 'text-amber-700' },
+                      { label: 'Invalid Rows', value: preview.invalidCount, tone: 'text-red-700' },
                     ].map((stat) => (
                       <div key={stat.label} className="neu-inset rounded-xl p-3 text-center">
                         <p className={`font-mono text-lg font-bold tabular-nums ${stat.tone}`}>{stat.value}</p>
-                        <p className="text-[11px] text-[#BFC3C9]">{stat.label}</p>
+                        <p className="text-[11px] text-[#747B86] font-medium">{stat.label}</p>
                       </div>
                     ))}
                   </div>
 
                   {/* Error & Validation Preview Table */}
                   <div className="liquid-glass rounded-2xl overflow-hidden">
-                    <div className="px-4 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 bg-black/30">
-                      <span className="text-xs font-semibold text-white">
+                    <div className="px-4 py-2.5 border-b border-[#DDE1EA] flex flex-wrap items-center justify-between gap-2 bg-[#F1F2F6]">
+                      <span className="text-xs font-bold text-[#142B50]">
                         3. Validation Preview (showing {Math.min(preview.rows.length, 200)} of {preview.rows.length} rows)
                       </span>
                       {(preview.invalidCount > 0 || preview.duplicateCount > 0) && (
@@ -337,50 +339,50 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
                     <div className="max-h-60 overflow-y-auto">
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>
-                          <tr className="border-b border-white/10 text-[#BFC3C9] bg-black/20">
-                            <th className="px-3 py-2 font-medium">Row</th>
-                            <th className="px-3 py-2 font-medium">Status</th>
-                            <th className="px-3 py-2 font-medium">Student ID</th>
-                            <th className="px-3 py-2 font-medium">Name</th>
-                            <th className="px-3 py-2 font-medium">Courses</th>
-                            <th className="px-3 py-2 font-medium">Validation Notes</th>
+                          <tr className="border-b border-[#DDE1EA] text-[#747B86] bg-[#F6F5F1]">
+                            <th className="px-3 py-2 font-semibold">Row</th>
+                            <th className="px-3 py-2 font-semibold">Status</th>
+                            <th className="px-3 py-2 font-semibold">Student ID</th>
+                            <th className="px-3 py-2 font-semibold">Name</th>
+                            <th className="px-3 py-2 font-semibold">Courses</th>
+                            <th className="px-3 py-2 font-semibold">Validation Notes</th>
                           </tr>
                         </thead>
                         <tbody>
                           {preview.rows.slice(0, 200).map((row) => (
-                            <tr key={row.rowNumber} className="border-b border-white/5 last:border-b-0">
-                              <td className="px-3 py-2 font-mono text-[#8E939B]">#{row.rowNumber}</td>
+                            <tr key={row.rowNumber} className="border-b border-[#DDE1EA] last:border-b-0">
+                              <td className="px-3 py-2 font-mono text-[#747B86]">#{row.rowNumber}</td>
                               <td className="px-3 py-2 font-mono text-[11px]">
                                 <span
-                                  className={`px-2 py-0.5 rounded uppercase ${
+                                  className={`px-2 py-0.5 rounded uppercase font-semibold ${
                                     row.rowStatus === 'valid_new'
-                                      ? 'bg-white text-black font-semibold'
+                                      ? 'bg-emerald-100 text-emerald-800'
                                       : row.rowStatus === 'valid_update'
-                                        ? 'bg-white/15 text-white'
+                                        ? 'bg-[#142B50]/10 text-[#142B50]'
                                         : row.rowStatus === 'duplicate'
-                                          ? 'bg-amber-500/20 text-amber-200'
-                                          : 'bg-red-500/20 text-red-200'
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : 'bg-red-100 text-red-700'
                                   }`}
                                 >
                                   {row.rowStatus.replace('_', ' ')}
                                 </span>
                               </td>
-                              <td className="px-3 py-2 font-mono text-white">
+                              <td className="px-3 py-2 font-mono font-semibold text-[#142B50]">
                                 {row.normalized?.studentId || 'Auto'}
                               </td>
-                              <td className="px-3 py-2 text-white">
+                              <td className="px-3 py-2 text-[#252A32]">
                                 {row.normalized?.fullName || '—'}
                               </td>
-                              <td className="px-3 py-2 text-[#BFC3C9] max-w-[180px] truncate">
+                              <td className="px-3 py-2 text-[#747B86] max-w-[180px] truncate">
                                 {row.normalized?.assignedCourseTitles.join(', ') || 'None'}
                               </td>
                               <td className="px-3 py-2 text-[11px]">
                                 {row.errors.length > 0 ? (
-                                  <span className="text-red-300">{row.errors.join(' · ')}</span>
+                                  <span className="text-red-700 font-medium">{row.errors.join(' · ')}</span>
                                 ) : row.warnings.length > 0 ? (
-                                  <span className="text-[#BFC3C9]">{row.warnings.join(' · ')}</span>
+                                  <span className="text-amber-700">{row.warnings.join(' · ')}</span>
                                 ) : (
-                                  <span className="text-[#8E939B]">Ready</span>
+                                  <span className="text-emerald-700 font-medium">Ready</span>
                                 )}
                               </td>
                             </tr>
@@ -392,7 +394,7 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
 
                   {/* Import Mode Options */}
                   <div className="neu-card-static rounded-2xl p-4 space-y-3">
-                    <p className="text-xs font-semibold text-white">4. Select Import Mode</p>
+                    <p className="text-xs font-bold text-[#142B50]">4. Select Import Mode</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
                       {(
                         [
@@ -405,7 +407,7 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
                         <label
                           key={modeKey}
                           className={`flex flex-col gap-1 p-3 rounded-xl cursor-pointer transition-all ${
-                            importMode === modeKey ? 'neu-btn-primary' : 'neu-inset text-[#D2D5DA]'
+                            importMode === modeKey ? 'neu-btn-primary' : 'neu-inset text-[#252A32]'
                           }`}
                         >
                           <div className="flex items-center gap-2 font-semibold">
@@ -414,11 +416,11 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
                               name="import-mode"
                               checked={importMode === modeKey}
                               onChange={() => setImportMode(modeKey)}
-                              className="accent-black"
+                              className="accent-[#D6AD55]"
                             />
                             <span>{label}</span>
                           </div>
-                          <span className={`text-[10px] ${importMode === modeKey ? 'text-black/80' : 'text-[#8E939B]'}`}>
+                          <span className={`text-[10px] ${importMode === modeKey ? 'text-white/85' : 'text-[#747B86]'}`}>
                             {desc}
                           </span>
                         </label>
@@ -428,7 +430,7 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
                 </div>
               )}
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-white/10">
+              <div className="flex justify-end gap-3 pt-3 border-t border-[#DDE1EA]">
                 <button type="button" onClick={onClose} className="neu-btn-secondary px-4 py-2 rounded-xl text-xs">
                   Cancel Import
                 </button>
@@ -449,30 +451,30 @@ export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
           {/* Auto-generated Credentials Summary after Import */}
           {generatedCreds.length > 0 && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 text-white">
-                <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-[#142B50]">
+                <CheckCircle2 className="w-5 h-5 text-emerald-700" aria-hidden="true" />
                 <h3 className="font-display text-lg font-bold">
                   Auto-Generated Student Passwords ({generatedCreds.length})
                 </h3>
               </div>
-              <p className="text-xs text-[#BFC3C9]">
+              <p className="text-xs text-[#747B86]">
                 Save or distribute these initial temporary passwords now. Students will be prompted to change them on first sign-in. Passwords are stored strictly as cryptographic hashes and will not be shown again.
               </p>
               <div className="max-h-64 overflow-y-auto neu-inset rounded-2xl p-3">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-white/10 text-[#BFC3C9]">
-                      <th className="py-2 px-3">Student ID</th>
-                      <th className="py-2 px-3">Full Name</th>
-                      <th className="py-2 px-3">Temporary Password</th>
+                    <tr className="border-b border-[#DDE1EA] text-[#747B86]">
+                      <th className="py-2 px-3 font-semibold">Student ID</th>
+                      <th className="py-2 px-3 font-semibold">Full Name</th>
+                      <th className="py-2 px-3 font-semibold">Temporary Password</th>
                     </tr>
                   </thead>
                   <tbody>
                     {generatedCreds.map((c) => (
-                      <tr key={c.studentId} className="border-b border-white/5 last:border-b-0">
-                        <td className="py-2 px-3 font-mono font-semibold text-white">{c.studentId}</td>
-                        <td className="py-2 px-3 text-white">{c.fullName}</td>
-                        <td className="py-2 px-3 font-mono text-[#F5F5F5]">{c.temporaryPassword}</td>
+                      <tr key={c.studentId} className="border-b border-[#DDE1EA] last:border-b-0">
+                        <td className="py-2 px-3 font-mono font-bold text-[#142B50]">{c.studentId}</td>
+                        <td className="py-2 px-3 text-[#252A32]">{c.fullName}</td>
+                        <td className="py-2 px-3 font-mono text-[#142B50]">{c.temporaryPassword}</td>
                       </tr>
                     ))}
                   </tbody>

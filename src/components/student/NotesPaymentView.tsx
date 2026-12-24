@@ -244,8 +244,8 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
     <div className="space-y-8 bx-panel-enter">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">Notes & PDF Library</h1>
-          <p className="text-sm text-[#BFC3C9] mt-1">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#142B50]">Notes & PDF Library</h1>
+          <p className="text-sm text-[#747B86] mt-1">
             Read study material online, download genuine A4 PDFs, or unlock paid module notes via verified UPI payment.
           </p>
         </div>
@@ -272,7 +272,7 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
                 type="button"
                 onClick={() => setAccessFilter(tab)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-all ${
-                  accessFilter === tab ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+                  accessFilter === tab ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
                 }`}
               >
                 {tab}
@@ -285,7 +285,7 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
       {/* Full-Course Bundle 20% Discount Cards */}
       {courseBundles.some((b) => !b.allUnlocked) && (
         <section className="space-y-3">
-          <h2 className="text-xs font-mono tracking-[0.18em] text-[#BFC3C9]">
+          <h2 className="text-xs font-mono tracking-[0.18em] text-[#747B86]">
             FULL-COURSE PDF BUNDLES (20% DISCOUNT)
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -297,24 +297,24 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
                   className="neu-card rounded-2xl p-5 flex flex-col justify-between gap-4"
                 >
                   <div>
-                    <p className="text-xs font-mono text-[#BFC3C9]">
+                    <p className="text-xs font-mono text-[#747B86]">
                       {pricing.noteCount} paid {pricing.noteCount === 1 ? 'note' : 'notes'} · Save ₹{pricing.discountInr}
                     </p>
-                    <h3 className="mt-1 font-display text-base font-semibold text-white">
+                    <h3 className="mt-1 font-display text-base font-semibold text-[#142B50]">
                       {course.title} Bundle
                     </h3>
                     <div className="mt-2 flex items-baseline gap-2.5">
-                      <span className="font-mono text-xl font-bold text-white tabular-nums">
+                      <span className="font-mono text-xl font-bold text-[#142B50] tabular-nums">
                         ₹{pricing.bundlePriceInr}
                       </span>
-                      <span className="font-mono text-xs text-[#8E939B] line-through tabular-nums">
+                      <span className="font-mono text-xs text-[#747B86] line-through tabular-nums">
                         ₹{pricing.regularTotalInr}
                       </span>
                     </div>
                   </div>
 
                   {pendingBundle ? (
-                    <span className="neu-inset rounded-xl px-3 py-2 inline-flex items-center gap-1.5 text-xs text-[#F5F5F5]">
+                    <span className="neu-inset rounded-xl px-3 py-2 inline-flex items-center gap-1.5 text-xs text-[#142B50]">
                       <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       Payment Pending Verification
                     </span>
@@ -342,7 +342,7 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
           ))}
         </div>
       ) : filteredNotes.length === 0 ? (
-        <div className="neu-card-static rounded-2xl p-10 text-center text-sm text-[#BFC3C9]">
+        <div className="neu-card-static rounded-2xl p-10 text-center text-sm text-[#747B86]">
           No notes match this filter.
         </div>
       ) : (
@@ -353,11 +353,11 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
               className="neu-card rounded-2xl p-6 flex flex-col justify-between gap-5"
             >
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#BFC3C9] mb-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#747B86] mb-2">
                   <span>
                     {note.course_title} · {note.scope}
                   </span>
-                  <span className="font-mono text-white tabular-nums">
+                  <span className="font-mono font-semibold text-[#142B50] tabular-nums">
                     {note.is_paid === 0
                       ? 'Free'
                       : note.unlocked
@@ -368,9 +368,9 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
                   </span>
                 </div>
 
-                <h3 className="font-display text-lg font-semibold text-white">{note.title}</h3>
-                <p className="mt-1.5 text-sm text-[#BFC3C9] leading-relaxed">{note.description}</p>
-                <p className="mt-3 text-[11px] font-mono text-[#8E939B]">
+                <h3 className="font-display text-lg font-semibold text-[#142B50]">{note.title}</h3>
+                <p className="mt-1.5 text-sm text-[#747B86] leading-relaxed">{note.description}</p>
+                <p className="mt-3 text-[11px] font-mono text-[#747B86]">
                   v{note.version} · Updated {formatDateShort(note.updated_at)}
                   {note.unlocked && note.notebook_data
                     ? ` · ${note.notebook_data.pages?.length || 1} pages · ${note.student_state?.bookmarks?.length || 0} bookmarked`
@@ -378,7 +378,7 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
                 </p>
               </div>
 
-              <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2.5">
+              <div className="pt-4 border-t border-[#DDE1EA] flex flex-wrap items-center gap-2.5">
                 {note.unlocked ? (
                   <>
                     <button
@@ -409,7 +409,7 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
                     </button>
                   </>
                 ) : note.pending_payment ? (
-                  <span className="neu-inset rounded-xl px-3 py-2 inline-flex items-center gap-2 text-xs text-[#F5F5F5]">
+                  <span className="neu-inset rounded-xl px-3 py-2 inline-flex items-center gap-2 text-xs text-[#142B50]">
                     <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
                     Payment submitted. Awaiting admin UPI verification.
                   </span>
@@ -429,19 +429,19 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
         </div>
       )}
 
-      {/* Payment History Table (Liquid Glass) */}
+      {/* Payment History Table */}
       <section className="space-y-3">
-        <h2 className="text-xs font-mono tracking-[0.18em] text-[#BFC3C9]">MY PAYMENT HISTORY</h2>
-        <div className="liquid-glass rounded-2xl overflow-hidden">
+        <h2 className="text-xs font-mono tracking-[0.18em] text-[#747B86]">MY PAYMENT HISTORY</h2>
+        <div className="neu-card-static rounded-2xl overflow-hidden">
           {payments.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#8E939B]">
+            <div className="p-8 text-center text-xs text-[#747B86]">
               No UPI payment submissions recorded yet.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-white/10 bg-black/35 text-[#BFC3C9]">
+                  <tr className="border-b border-[#DDE1EA] bg-[#F6F5F1] text-[#747B86]">
                     <th className="px-4 py-3 font-medium">Resource</th>
                     <th className="px-4 py-3 font-medium">UTR / Ref</th>
                     <th className="px-4 py-3 font-medium text-right">Amount</th>
@@ -452,21 +452,21 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
                 </thead>
                 <tbody>
                   {payments.map((p) => (
-                    <tr key={p.id} className="border-b border-white/5 last:border-b-0 hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 text-white font-medium">
+                    <tr key={p.id} className="border-b border-[#DDE1EA] last:border-b-0 hover:bg-[#F6F5F1]/60">
+                      <td className="px-4 py-3 text-[#142B50] font-medium">
                         {p.purchase_type === 'course_bundle'
                           ? `${p.course_title} (Full Bundle)`
                           : p.note_title || p.course_title}
                       </td>
-                      <td className="px-4 py-3 font-mono text-[#F5F5F5]">{p.utr}</td>
-                      <td className="px-4 py-3 font-mono text-white text-right tabular-nums">₹{p.amount_inr}</td>
-                      <td className="px-4 py-3 font-mono text-[#BFC3C9] tabular-nums">
+                      <td className="px-4 py-3 font-mono text-[#252A32]">{p.utr}</td>
+                      <td className="px-4 py-3 font-mono font-semibold text-[#142B50] text-right tabular-nums">₹{p.amount_inr}</td>
+                      <td className="px-4 py-3 font-mono text-[#747B86] tabular-nums">
                         {formatDateShort(p.paid_at)}
                       </td>
-                      <td className="px-4 py-3 capitalize font-medium text-white">
+                      <td className="px-4 py-3 capitalize font-semibold text-[#142B50]">
                         {p.status === 'approved' ? 'Approved' : p.status === 'rejected' ? 'Rejected' : 'Pending'}
                       </td>
-                      <td className="px-4 py-3 text-[#BFC3C9]">{p.admin_remark || '—'}</td>
+                      <td className="px-4 py-3 text-[#747B86]">{p.admin_remark || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -494,12 +494,12 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
           className="fixed inset-0 z-[80] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto"
         >
           <div className="liquid-glass-floating bx-modal-enter w-full max-w-3xl rounded-3xl p-6 sm:p-8 my-auto space-y-6">
-            <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+            <div className="flex items-start justify-between gap-4 border-b border-[#DDE1EA] pb-4">
               <div>
-                <p className="text-xs font-mono text-[#BFC3C9]">
+                <p className="text-xs font-mono text-[#747B86]">
                   {readingNote.course_title} · v{readingNote.version}
                 </p>
-                <h3 id="reader-title" className="font-display text-xl font-bold text-white mt-1">
+                <h3 id="reader-title" className="font-display text-xl font-bold text-[#142B50] mt-1">
                   {readingNote.title}
                 </h3>
               </div>
@@ -540,8 +540,8 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
           aria-label={pdfPreviewTitle}
           className="fixed inset-0 z-[80] liquid-glass-backdrop flex flex-col p-4"
         >
-          <div className="max-w-5xl w-full mx-auto flex items-center justify-between gap-4 pb-3">
-            <div className="flex items-center gap-2.5 text-white">
+          <div className="max-w-5xl w-full mx-auto flex items-center justify-between gap-4 pb-3 bg-white/95 px-4 py-2.5 rounded-t-2xl border border-[#DDE1EA]">
+            <div className="flex items-center gap-2.5 text-[#142B50]">
               <FileText className="w-4 h-4" aria-hidden="true" />
               <span className="text-sm font-semibold">{pdfPreviewTitle} — A4 PDF</span>
             </div>
@@ -560,7 +560,7 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
           <iframe
             src={pdfPreviewUrl}
             title={pdfPreviewTitle}
-            className="max-w-5xl w-full mx-auto flex-1 rounded-2xl border border-white/15 bg-white shadow-2xl"
+            className="max-w-5xl w-full mx-auto flex-1 rounded-b-2xl border border-t-0 border-[#DDE1EA] bg-white shadow-2xl"
           />
         </div>
         </ModalPortal>
@@ -576,10 +576,10 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
           className="fixed inset-0 z-[80] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto"
         >
           <div className="liquid-glass-floating bx-modal-enter w-full max-w-xl rounded-3xl p-6 sm:p-8 my-auto space-y-6">
-            <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+            <div className="flex items-start justify-between gap-4 border-b border-[#DDE1EA] pb-4">
               <div>
-                <p className="text-xs font-mono text-[#BFC3C9]">UPI MANUAL VERIFICATION</p>
-                <h3 id="upi-checkout-title" className="font-display text-xl font-bold text-white mt-1">
+                <p className="text-xs font-mono text-[#747B86]">UPI MANUAL VERIFICATION</p>
+                <h3 id="upi-checkout-title" className="font-display text-xl font-bold text-[#142B50] mt-1">
                   {checkout.label}
                 </h3>
               </div>
@@ -595,7 +595,7 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center neu-inset rounded-2xl p-4 sm:p-5">
               <div className="sm:col-span-5 flex justify-center">
-                <div className="rounded-2xl bg-white p-2.5 shadow-lg">
+                <div className="rounded-2xl bg-white p-2.5 shadow-sm border border-[#DDE1EA]">
                   <img
                     src={checkout.qrDataUrl}
                     alt={`UPI QR code for ${checkout.upiId}`}
@@ -604,24 +604,24 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
                 </div>
               </div>
               <div className="sm:col-span-7 space-y-2 text-xs">
-                <p className="text-[#BFC3C9]">Pay Exact Amount</p>
-                <p className="font-mono text-2xl font-bold text-white tabular-nums">₹{checkout.amountInr}</p>
+                <p className="text-[#747B86]">Pay Exact Amount</p>
+                <p className="font-mono text-2xl font-bold text-[#142B50] tabular-nums">₹{checkout.amountInr}</p>
                 <div className="pt-2 space-y-1">
-                  <p className="text-[#BFC3C9]">
-                    UPI Destination: <span className="font-mono text-white">{checkout.upiId}</span>
+                  <p className="text-[#747B86]">
+                    UPI Destination: <span className="font-mono text-[#142B50] font-semibold">{checkout.upiId}</span>
                   </p>
-                  <p className="text-[#BFC3C9]">
-                    Payee Name: <span className="text-white">{checkout.payeeName}</span>
+                  <p className="text-[#747B86]">
+                    Payee Name: <span className="text-[#142B50] font-medium">{checkout.payeeName}</span>
                   </p>
                 </div>
-                <p className="pt-2 text-[11px] text-[#8E939B] leading-relaxed">
-                  Scan with any UPI app, complete the transfer, then submit your UTR and screenshot below. Access unlocks only after admin bank verification.
+                <p className="pt-2 text-[11px] text-[#747B86] leading-relaxed">
+                  Scan with any UPI app, complete the transfer, then submit your UTR and screenshot below. Access unlocks after admin bank verification.
                 </p>
               </div>
             </div>
 
             {paymentError && (
-              <div role="alert" className="px-4 py-3 rounded-xl border border-red-400/40 bg-red-500/10 text-xs text-red-200">
+              <div role="alert" className="px-4 py-3 rounded-xl border border-red-200 bg-red-50 text-xs text-red-900">
                 {paymentError}
               </div>
             )}
@@ -629,7 +629,7 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
             <form onSubmit={handleSubmitPayment} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="pay-utr" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                  <label htmlFor="pay-utr" className="block text-xs font-medium text-[#252A32] mb-1.5">
                     UTR / Transaction ID
                   </label>
                   <input
@@ -644,7 +644,7 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label htmlFor="pay-amount" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                  <label htmlFor="pay-amount" className="block text-xs font-medium text-[#252A32] mb-1.5">
                     Paid Amount (INR)
                   </label>
                   <input
@@ -659,7 +659,7 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
               </div>
 
               <div>
-                <label htmlFor="pay-time" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                <label htmlFor="pay-time" className="block text-xs font-medium text-[#252A32] mb-1.5">
                   Payment Date & Time
                 </label>
                 <input
@@ -673,12 +673,12 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
               </div>
 
               <div>
-                <label htmlFor="pay-shot" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                <label htmlFor="pay-shot" className="block text-xs font-medium text-[#252A32] mb-1.5">
                   Payment Screenshot (JPG, PNG, or WEBP)
                 </label>
-                <label className="neu-inset flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border border-dashed border-white/20 cursor-pointer hover:border-white/40 transition-colors">
-                  <span className="inline-flex items-center gap-2.5 text-xs text-[#F5F5F5] truncate">
-                    <Upload className="w-4 h-4 shrink-0 text-[#BFC3C9]" aria-hidden="true" />
+                <label className="neu-inset flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border border-dashed border-[#DDE1EA] cursor-pointer hover:border-[#142B50] transition-colors">
+                  <span className="inline-flex items-center gap-2.5 text-xs text-[#252A32] truncate">
+                    <Upload className="w-4 h-4 shrink-0 text-[#142B50]" aria-hidden="true" />
                     {screenshotFile ? screenshotFile.name : 'Choose or drop payment receipt screenshot...'}
                   </span>
                   <input
@@ -688,14 +688,14 @@ export const NotesPaymentView: React.FC<NotesPaymentViewProps> = ({
                     onChange={(e) => handleScreenshotSelection(e.target.files)}
                     className="sr-only"
                   />
-                  {screenshotFile && <CheckCircle2 className="w-4 h-4 text-white shrink-0" />}
+                  {screenshotFile && <CheckCircle2 className="w-4 h-4 text-[#142B50] shrink-0" />}
                 </label>
                 {screenshotPreviewUrl && (
                   <div className="mt-2.5 neu-inset rounded-xl p-2 flex items-center justify-between gap-3">
                     <img
                       src={screenshotPreviewUrl}
                       alt="Selected payment receipt preview"
-                      className="h-14 w-24 object-cover rounded-lg border border-white/10"
+                      className="h-14 w-24 object-cover rounded-lg border border-[#DDE1EA]"
                     />
                     <button
                       type="button"

@@ -167,12 +167,12 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
           onSubmit={handleSave}
           className="liquid-glass-floating bx-modal-enter w-full max-w-4xl rounded-3xl p-6 my-auto space-y-5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DDE1EA] pb-4">
             <div>
-              <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#BFC3C9]">
-                CENTRAL EXAM & QUIZ BUILDER
+              <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#747B86]">
+                CENTRAL EXAM &amp; QUIZ BUILDER
               </p>
-              <h3 className="font-display text-lg font-bold text-white mt-0.5">
+              <h3 className="font-display text-lg font-bold text-[#142B50] mt-0.5">
                 {assessment ? `Edit: ${assessment.title}` : 'Create Quiz or Timed Exam'}
               </h3>
             </div>
@@ -199,15 +199,15 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
           {previewMode ? (
             <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
               <div className="neu-inset rounded-2xl p-5 space-y-2">
-                <p className="text-[11px] font-mono text-[#BFC3C9]">
+                <p className="text-[11px] font-mono text-[#747B86]">
                   {assessmentType.replace('_', ' ').toUpperCase()} · Pass {passingScore}% ·{' '}
                   {Number(durationMinutes) > 0 ? `${durationMinutes} min timed` : 'Untimed'}
                   {Number(negativeMarkingPct) > 0 ? ` · -${negativeMarkingPct}% negative marking` : ''}
                 </p>
-                <h4 className="font-display text-xl font-bold text-white">{title || 'Untitled Exam'}</h4>
-                {description && <p className="text-xs text-[#BFC3C9]">{description}</p>}
+                <h4 className="font-display text-xl font-bold text-[#142B50]">{title || 'Untitled Exam'}</h4>
+                {description && <p className="text-xs text-[#747B86]">{description}</p>}
                 {instructions && (
-                  <p className="text-xs text-[#F5F5F5] border-t border-white/10 pt-2">
+                  <p className="text-xs text-[#252A32] border-t border-[#DDE1EA] pt-2">
                     Instructions: {instructions}
                   </p>
                 )}
@@ -215,17 +215,17 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
               {questions.map((q, idx) => (
                 <div key={q.id} className="neu-inset rounded-2xl p-4 space-y-2 text-xs">
                   <div className="flex justify-between gap-2">
-                    <p className="text-sm font-medium text-white">
+                    <p className="text-sm font-semibold text-[#142B50]">
                       {idx + 1}. {q.prompt || '(No question text yet)'}
                     </p>
-                    <span className="font-mono text-[#8E939B] shrink-0">
+                    <span className="font-mono text-[#747B86] shrink-0">
                       {q.type} · {q.points}pt
                     </span>
                   </div>
                   {(q.type === 'mcq' || q.type === 'multi_select') && q.options && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
                       {q.options.map((o, i) => (
-                        <div key={i} className="px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-[#F5F5F5]">
+                        <div key={i} className="px-3 py-1.5 rounded-lg bg-white border border-[#DDE1EA] text-[#252A32]">
                           {o}
                         </div>
                       ))}
@@ -239,7 +239,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
               {/* Metadata Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-6">
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Assessment Title</label>
+                  <label className="block text-xs font-semibold text-[#142B50] mb-1">Assessment Title</label>
                   <input
                     type="text"
                     required
@@ -250,7 +250,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Assessment Type</label>
+                  <label className="block text-xs font-semibold text-[#142B50] mb-1">Assessment Type</label>
                   <select
                     value={assessmentType}
                     onChange={(e) => setAssessmentType(e.target.value as AssessmentItem['assessment_type'])}
@@ -263,7 +263,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                   </select>
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Linked Module</label>
+                  <label className="block text-xs font-semibold text-[#142B50] mb-1">Linked Module</label>
                   <select
                     value={moduleId}
                     onChange={(e) => setModuleId(e.target.value)}
@@ -281,7 +281,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Description</label>
+                  <label className="block text-xs font-semibold text-[#142B50] mb-1">Description</label>
                   <input
                     type="text"
                     value={description}
@@ -291,7 +291,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Exam Instructions</label>
+                  <label className="block text-xs font-semibold text-[#142B50] mb-1">Exam Instructions</label>
                   <input
                     type="text"
                     value={instructions}
@@ -303,7 +303,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Passing Score (%)</label>
+                  <label className="block text-xs font-semibold text-[#142B50] mb-1">Passing Score (%)</label>
                   <input
                     type="number"
                     min={10}
@@ -314,7 +314,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Max Graded Attempts</label>
+                  <label className="block text-xs font-semibold text-[#142B50] mb-1">Max Graded Attempts</label>
                   <input
                     type="number"
                     min={1}
@@ -325,7 +325,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Timer (min, 0=none)</label>
+                  <label className="block text-xs font-semibold text-[#142B50] mb-1">Timer (min, 0=none)</label>
                   <input
                     type="number"
                     min={0}
@@ -336,7 +336,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Negative Mark (%)</label>
+                  <label className="block text-xs font-semibold text-[#142B50] mb-1">Negative Mark (%)</label>
                   <input
                     type="number"
                     min={0}
@@ -352,7 +352,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
               <div className="neu-inset rounded-2xl p-4 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-xs text-[#F5F5F5] mb-1">Publish Status</label>
+                    <label className="block text-xs font-semibold text-[#142B50] mb-1">Publish Status</label>
                     <select
                       value={publishStatus}
                       onChange={(e) => setPublishStatus(e.target.value as PublishStatus)}
@@ -366,7 +366,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                   </div>
                   {publishStatus === 'scheduled' && (
                     <div>
-                      <label className="block text-xs text-[#F5F5F5] mb-1">Publish At (Local)</label>
+                      <label className="block text-xs font-semibold text-[#142B50] mb-1">Publish At (Local)</label>
                       <input
                         type="datetime-local"
                         value={scheduledAt}
@@ -376,7 +376,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                     </div>
                   )}
                   <div>
-                    <label className="block text-xs text-[#F5F5F5] mb-1">Exam Window Opens</label>
+                    <label className="block text-xs font-semibold text-[#142B50] mb-1">Exam Window Opens</label>
                     <input
                       type="datetime-local"
                       value={availableFrom}
@@ -385,7 +385,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-[#F5F5F5] mb-1">Exam Window Closes</label>
+                    <label className="block text-xs font-semibold text-[#142B50] mb-1">Exam Window Closes</label>
                     <input
                       type="datetime-local"
                       value={availableUntil}
@@ -395,13 +395,13 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-4 text-xs text-[#F5F5F5] pt-1">
+                <div className="flex flex-wrap gap-4 text-xs text-[#252A32] pt-1">
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
                       checked={randomizeQuestions}
                       onChange={(e) => setRandomizeQuestions(e.target.checked)}
-                      className="accent-white"
+                      className="accent-[#142B50]"
                     />
                     Randomize Question Order
                   </label>
@@ -410,7 +410,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                       type="checkbox"
                       checked={randomizeOptions}
                       onChange={(e) => setRandomizeOptions(e.target.checked)}
-                      className="accent-white"
+                      className="accent-[#142B50]"
                     />
                     Randomize Options
                   </label>
@@ -419,7 +419,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                       type="checkbox"
                       checked={allowPracticeMode}
                       onChange={(e) => setAllowPracticeMode(e.target.checked)}
-                      className="accent-white"
+                      className="accent-[#142B50]"
                     />
                     Allow Practice Mode
                   </label>
@@ -428,7 +428,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                       type="checkbox"
                       checked={resultsPublished}
                       onChange={(e) => setResultsPublished(e.target.checked)}
-                      className="accent-white"
+                      className="accent-[#142B50]"
                     />
                     Publish Results Immediately
                   </label>
@@ -438,7 +438,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                         type="checkbox"
                         checked={notifyStudents}
                         onChange={(e) => setNotifyStudents(e.target.checked)}
-                        className="accent-white"
+                        className="accent-[#142B50]"
                       />
                       Notify Enrolled Students
                     </label>
@@ -449,7 +449,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
               {/* Question Bank Editor */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-display text-sm font-semibold text-white">
+                  <h4 className="font-display text-sm font-bold text-[#142B50]">
                     Question Bank ({questions.length})
                   </h4>
                   <button
@@ -465,7 +465,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                 {questions.map((q, qIdx) => (
                   <div key={q.id} className="neu-inset rounded-2xl p-4 space-y-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-white font-semibold">Question {qIdx + 1}</span>
+                      <span className="font-mono text-[#142B50] font-bold">Question {qIdx + 1}</span>
                       <div className="flex flex-wrap items-center gap-2">
                         <select
                           value={q.type}
@@ -516,7 +516,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                             type="button"
                             onClick={() => setQuestions((prev) => prev.filter((_, idx) => idx !== qIdx))}
                             aria-label={`Remove question ${qIdx + 1}`}
-                            className="p-1.5 text-red-300 hover:text-red-200"
+                            className="p-1.5 text-red-700 hover:text-red-800"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -535,7 +535,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
 
                     {(q.type === 'mcq' || q.type === 'multi_select') && (
                       <div className="space-y-2">
-                        <p className="text-[11px] text-[#BFC3C9]">
+                        <p className="text-[11px] text-[#747B86] font-medium">
                           {q.type === 'mcq'
                             ? 'Options (select the single correct answer):'
                             : 'Options (check all correct answers):'}
@@ -561,7 +561,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                                     updateQuestion(qIdx, { correctIndices: Array.from(current).sort((a, b) => a - b) });
                                   }
                                 }}
-                                className="accent-white"
+                                className="accent-[#142B50]"
                               />
                               <input
                                 type="text"
@@ -581,15 +581,15 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
 
                     {q.type === 'true_false' && (
                       <div className="flex items-center gap-4">
-                        <span className="text-[#BFC3C9]">Correct Answer:</span>
+                        <span className="text-[#747B86] font-medium">Correct Answer:</span>
                         {[true, false].map((val) => (
-                          <label key={String(val)} className="flex items-center gap-1.5 text-white">
+                          <label key={String(val)} className="flex items-center gap-1.5 text-[#142B50] font-medium">
                             <input
                               type="radio"
                               name={`tf-${q.id}`}
                               checked={Boolean(q.correctBool) === val}
                               onChange={() => updateQuestion(qIdx, { correctBool: val })}
-                              className="accent-white"
+                              className="accent-[#142B50]"
                             />
                             {val ? 'True' : 'False'}
                           </label>
@@ -599,7 +599,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
 
                     {q.type === 'fill_blank' && (
                       <div>
-                        <label className="block text-[11px] text-[#BFC3C9] mb-1">
+                        <label className="block text-[11px] text-[#747B86] font-medium mb-1">
                           Accepted Answers (comma-separated, case-insensitive)
                         </label>
                         <input
@@ -622,7 +622,9 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                     {q.type === 'matching' && (
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] text-[#BFC3C9]">Matching Pairs (Left Term → Correct Right Match)</span>
+                          <span className="text-[11px] text-[#747B86] font-medium">
+                            Matching Pairs (Left Term → Correct Right Match)
+                          </span>
                           <button
                             type="button"
                             onClick={() =>
@@ -666,7 +668,9 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
 
                     {q.type === 'code' && (
                       <div>
-                        <label className="block text-[11px] text-[#BFC3C9] mb-1">Starter Code Template (optional)</label>
+                        <label className="block text-[11px] text-[#747B86] font-medium mb-1">
+                          Starter Code Template (optional)
+                        </label>
                         <textarea
                           rows={2}
                           value={q.starterCode || ''}
@@ -678,7 +682,9 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
                     )}
 
                     <div>
-                      <label className="block text-[11px] text-[#BFC3C9] mb-1">Answer Key Explanation / Solution Note</label>
+                      <label className="block text-[11px] text-[#747B86] font-medium mb-1">
+                        Answer Key Explanation / Solution Note
+                      </label>
                       <input
                         type="text"
                         value={q.explanation}
@@ -693,7 +699,7 @@ export const ExamBuilderModal: React.FC<ExamBuilderModalProps> = ({
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#DDE1EA]">
             <button type="button" onClick={onClose} className="neu-btn-secondary px-4 py-2 rounded-xl text-xs">
               Cancel
             </button>

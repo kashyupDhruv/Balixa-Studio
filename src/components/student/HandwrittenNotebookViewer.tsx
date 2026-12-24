@@ -158,14 +158,14 @@ export const HandwrittenNotebookViewer: React.FC<HandwrittenNotebookViewerProps>
         className="fixed inset-0 z-[85] liquid-glass-backdrop flex items-start justify-center p-2 sm:p-5 overflow-y-auto"
       >
         <div className="liquid-glass-floating bx-modal-enter w-full max-w-6xl rounded-3xl p-4 sm:p-6 my-auto space-y-4">
-          {/* Liquid-Glass Reader Controls Header */}
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-white/10 pb-4">
+          {/* Reader Controls Header */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-[#DDE1EA] pb-4">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-mono tracking-[0.14em] text-[#BFC3C9] truncate">
-                {notebook?.chapterLabel || 'NOTEBOOK'} · {note.course_title || 'BALIXA STUDIO'}
+              <p className="text-[11px] font-mono tracking-[0.14em] text-[#747B86] truncate">
+                {notebook?.chapterLabel || 'NOTEBOOK'} · {note.course_title || 'Bright Future'}
                 {readOnlyPreview ? ' · ADMIN PREVIEW' : ''}
               </p>
-              <h2 id="notebook-reader-title" className="font-display text-lg sm:text-xl font-bold text-white truncate">
+              <h2 id="notebook-reader-title" className="font-display text-lg sm:text-xl font-bold text-[#142B50] truncate">
                 {notebook?.chapterTitle || note.title}
               </h2>
             </div>
@@ -251,7 +251,7 @@ export const HandwrittenNotebookViewer: React.FC<HandwrittenNotebookViewerProps>
           {pages.length > 0 && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="relative flex-1 max-w-sm">
-                <Search className="w-3.5 h-3.5 text-[#8E939B] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <Search className="w-3.5 h-3.5 text-[#747B86] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
                 <input
                   type="text"
                   value={searchQuery}
@@ -276,8 +276,8 @@ export const HandwrittenNotebookViewer: React.FC<HandwrittenNotebookViewerProps>
                         isActive
                           ? 'neu-btn-primary font-bold'
                           : isMatch
-                            ? 'neu-btn-secondary text-white'
-                            : 'bg-white/5 text-[#8E939B] opacity-45'
+                            ? 'neu-btn-secondary text-[#142B50]'
+                            : 'bg-[#EDEEF1] text-[#747B86] opacity-60'
                       }`}
                     >
                       P{p.pageNumber}
@@ -292,7 +292,7 @@ export const HandwrittenNotebookViewer: React.FC<HandwrittenNotebookViewerProps>
           {/* Optional Add Highlight Note Drawer */}
           {highlightComposerOpen && activePageData && (
             <form onSubmit={handleAddHighlight} className="neu-inset rounded-2xl p-4 space-y-3">
-              <p className="text-xs font-semibold text-white">
+              <p className="text-xs font-semibold text-[#142B50]">
                 Save Highlight / Margin Note on Page {activePageData.pageNumber}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -626,7 +626,7 @@ export const HandwrittenNotebookViewer: React.FC<HandwrittenNotebookViewerProps>
                 Previous Page
               </button>
 
-              <span className="font-mono text-xs text-[#BFC3C9] tabular-nums">
+              <span className="font-mono text-xs text-[#747B86] tabular-nums">
                 Page {activePageData.pageNumber} / {pages.length}
               </span>
 

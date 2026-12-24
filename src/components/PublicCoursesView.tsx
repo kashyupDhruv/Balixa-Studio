@@ -12,14 +12,15 @@ import {
   FolderGit2,
   Layers,
   Lock,
-  Mail,
+  Phone,
   ShieldCheck,
   Wrench,
 } from 'lucide-react';
 import { apiJson } from '../lib/api';
-import type { PublicCourseDetail } from '../shared/types';
-import { BalixaLogo } from './BalixaLogo';
+import { INSTITUTE_CONTACT_PHONE, INSTITUTE_NAME, INITIAL_ADDITIONAL_COURSES } from '../shared/rules';
+import type { AdditionalCourseItem, PublicCourseDetail } from '../shared/types';
 import { CourseIcon } from './CourseIcon';
+import { PublicFooter, PublicHeader } from './PublicVerificationAndPages';
 
 interface PublicCourseIndexCard {
   id: number;
@@ -42,6 +43,8 @@ interface PublicCourseIndexCard {
 interface PublicCoursesViewProps {
   courseSlug?: string | null;
   previewCourse?: PublicCourseDetail | null;
+  additionalCourses?: AdditionalCourseItem[];
+  onNavigate?: (path: string) => void;
   onNavigateHome: () => void;
   onNavigateCoursesIndex: () => void;
   onNavigateCourseSlug: (slug: string) => void;
@@ -67,16 +70,7 @@ function updateSeoHeadTags(opts: { title: string; description: string; jsonLd?: 
   setMeta('meta[property="og:title"]', 'property', 'og:title', opts.title);
   setMeta('meta[property="og:description"]', 'property', 'og:description', opts.description);
 
-  const canonicalHref = window.location.origin + window.location.pathname;
-  let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-  if (!canonical) {
-    canonical = document.createElement('link');
-    canonical.rel = 'canonical';
-    document.head.appendChild(canonical);
-  }
-  canonical.href = canonicalHref;
-
-  const ldId = 'balixa-course-jsonld';
+  const ldId = 'bf-course-jsonld';
   const prevLd = document.getElementById(ldId);
   if (prevLd) prevLd.remove();
   if (opts.jsonLd) {
@@ -91,6 +85,8 @@ function updateSeoHeadTags(opts: { title: string; description: string; jsonLd?: 
 export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
   courseSlug,
   previewCourse,
+  additionalCourses = [],
+  onNavigate,
   onNavigateHome,
   onNavigateCoursesIndex,
   onNavigateCourseSlug,
@@ -105,12 +101,18 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
   const [expandedStageIds, setExpandedStageIds] = useState<Record<number, boolean>>({});
   const [expandedModuleIds, setExpandedModuleIds] = useState<Record<number, boolean>>({});
 
-  // Enrollment / Access Inquiry Form
+  // Public Admission Enquiry Form (No email required; uses mobile + DB enquiry CRM)
   const [inqName, setInqName] = useState('');
-  const [inqEmail, setInqEmail] = useState('');
+  const [inqMobile, setInqMobile] = useState('');
+  const [inqQual, setInqQual] = useState('');
   const [inqMessage, setInqMessage] = useState('');
   const [inqSending, setInqSending] = useState(false);
   const [inqFeedback, setInqFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const dipList =
+    additionalCourses.length > 0
+      ? additionalCourses
+      : INITIAL_ADDITIONAL_COURSES.map((c, idx) => ({ id: idx + 1, ...c, is_published: true }));
 
   useEffect(() => {
     if (previewCourse) {
@@ -135,13 +137,13 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
           setIndexCourses(res.courses);
           setDetail(null);
           updateSeoHeadTags({
-            title: 'Courses & Roadmaps – BALIXA STUDIO',
+            title: `Courses & Roadmaps – ${INSTITUTE_NAME}`,
             description:
-              'Explore structured beginner-to-advanced course roadmaps, complete published syllabi, tools, and capstone projects across 8 tracks at BALIXA STUDIO.',
+              'Explore structured beginner-to-advanced course roadmaps, complete syllabi, and career diploma courses at Bright Future Computer Training Centre.',
             jsonLd: {
               '@context': 'https://schema.org',
               '@type': 'ItemList',
-              name: 'BALIXA STUDIO Public Course Catalogue',
+              name: `${INSTITUTE_NAME} Public Course Catalogue`,
               itemListElement: res.courses.map((c, idx) => ({
                 '@type': 'ListItem',
                 position: idx + 1,
@@ -171,7 +173,7 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
           setExpandedModuleIds(firstMod ? { [firstMod.id]: true } : {});
           setExpandedStageIds(firstStage ? { [firstStage.id]: true } : {});
           updateSeoHeadTags({
-            title: `${res.course.title} Syllabus & Roadmap – BALIXA STUDIO`,
+            title: `${res.course.title} Syllabus & Roadmap – ${INSTITUTE_NAME}`,
             description: res.course.short_description.slice(0, 158),
             jsonLd: {
               '@context': 'https://schema.org',
@@ -180,7 +182,7 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
               description: res.course.short_description,
               provider: {
                 '@type': 'Organization',
-                name: 'BALIXA STUDIO',
+                name: INSTITUTE_NAME,
               },
             },
           });
@@ -189,11 +191,6 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
           if (!cancelled) {
             setDetail(null);
             setNotFoundError(err instanceof Error ? err.message : 'Public course syllabus unavailable.');
-            updateSeoHeadTags({
-              title: 'Course Unavailable – BALIXA STUDIO',
-              description: 'The requested public course syllabus is unavailable or private.',
-              jsonLd: null,
-            });
           }
         })
         .finally(() => {
@@ -212,24 +209,26 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
     setInqFeedback(null);
     setInqSending(true);
     try {
-      const res = await apiJson<{ ok: boolean; message: string }>('/api/public/contact', {
+      const res = await apiJson<{ ok: boolean; message: string }>('/api/public/admission-enquiry', {
         method: 'POST',
         token: null,
         body: JSON.stringify({
-          name: inqName,
-          email: inqEmail,
-          subject: `Course Access Request: ${detail?.title || courseSlug || 'BALIXA STUDIO'}`,
+          studentName: inqName,
+          mobile: inqMobile,
+          interestedCourse: detail?.title || courseSlug || 'Computer Course',
+          qualification: inqQual,
           message: inqMessage,
         }),
       });
       setInqFeedback({ type: 'ok', text: res.message });
       setInqName('');
-      setInqEmail('');
+      setInqMobile('');
+      setInqQual('');
       setInqMessage('');
     } catch (err) {
       setInqFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Unable to send inquiry right now.',
+        text: err instanceof Error ? err.message : 'Unable to submit admission enquiry.',
       });
     } finally {
       setInqSending(false);
@@ -249,69 +248,32 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
     show_career: true,
   };
 
+  const handleNav = (path: string) => {
+    if (onNavigate) onNavigate(path);
+    else if (path === '/') onNavigateHome();
+    else if (path === '/courses') onNavigateCoursesIndex();
+  };
+
   return (
-    <div className="min-h-screen bx-ambient-canvas text-[#F5F5F5] flex flex-col">
-      {/* Top Navigation */}
+    <div className="min-h-screen bx-ambient-canvas text-[#252A32] flex flex-col">
       {!previewCourse && (
-        <header className="sticky top-3 z-40 px-4 sm:px-6 lg:px-8 pointer-events-none">
-          <div className="max-w-7xl mx-auto pointer-events-auto">
-            <div className="liquid-glass-floating rounded-2xl h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
-              <button
-                type="button"
-                onClick={onNavigateHome}
-                className="flex items-center gap-3 whitespace-nowrap shrink-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-xl"
-              >
-                <BalixaLogo size={32} />
-                <span className="font-display text-sm sm:text-base font-bold tracking-[0.14em] text-white">
-                  BALIXA STUDIO
-                </span>
-              </button>
-
-              <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-[#BFC3C9]" aria-label="Course Public Navigation">
-                <button type="button" onClick={onNavigateHome} className="hover:text-white transition-colors">
-                  Home
-                </button>
-                <button
-                  type="button"
-                  onClick={onNavigateCoursesIndex}
-                  className={`transition-colors ${!courseSlug ? 'text-white font-semibold' : 'hover:text-white'}`}
-                >
-                  All Courses &amp; Syllabi
-                </button>
-                {detail && (
-                  <a href="#enrollment-access" className="hover:text-white transition-colors">
-                    Get Course Access
-                  </a>
-                )}
-              </nav>
-
-              <button
-                type="button"
-                onClick={() => onOpenLogin('student')}
-                className="neu-btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
-              >
-                Student Login
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </header>
+        <PublicHeader activePath="/courses" onNavigate={handleNav} onOpenLogin={onOpenLogin} />
       )}
 
       {previewCourse && (
-        <div className="sticky top-0 z-40 px-4 py-3 bg-[#101014]/95 border-b border-white/15 flex items-center justify-between gap-4">
-          <div className="text-xs text-[#F5F5F5]">
-            <span className="font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-white/10 text-white mr-2">
+        <div className="sticky top-0 z-40 px-4 py-3 bg-[#142B50] text-white border-b border-[#D6AD55]/40 flex items-center justify-between gap-4">
+          <div className="text-xs">
+            <span className="font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-[#D6AD55] text-[#0B1930] font-bold mr-2">
               Admin Public Preview
             </span>
-            Viewing how <strong className="text-white">{previewCourse.title}</strong> renders on{' '}
-            <span className="font-mono text-[#BFC3C9]">/courses/{previewCourse.public_slug}</span>
+            Viewing how <strong>{previewCourse.title}</strong> appears on{' '}
+            <span className="font-mono text-[#D6AD55]">/courses/{previewCourse.public_slug}</span>
           </div>
           {onClosePreview && (
             <button
               type="button"
               onClick={onClosePreview}
-              className="neu-btn-primary px-4 py-1.5 rounded-xl text-xs font-semibold"
+              className="neu-btn-gold px-4 py-1.5 rounded-xl text-xs font-bold"
             >
               Exit Preview
             </button>
@@ -332,14 +294,14 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
         )}
 
         {!loading && notFoundError && (
-          <section className="liquid-glass rounded-3xl p-8 sm:p-12 text-center space-y-4 max-w-2xl mx-auto">
-            <div className="w-12 h-12 rounded-2xl neu-inset flex items-center justify-center mx-auto text-white">
+          <section className="neu-card-static rounded-3xl p-8 sm:p-12 text-center space-y-4 max-w-2xl mx-auto">
+            <div className="w-12 h-12 rounded-2xl neu-inset flex items-center justify-center mx-auto text-[#142B50]">
               <Lock className="w-5 h-5" aria-hidden="true" />
             </div>
-            <h1 className="font-display text-2xl font-bold text-white">
+            <h1 className="font-display text-2xl font-bold text-[#142B50]">
               Course Syllabus Unavailable or Private
             </h1>
-            <p className="text-sm text-[#BFC3C9] leading-relaxed">{notFoundError}</p>
+            <p className="text-sm text-[#747B86] leading-relaxed">{notFoundError}</p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <button
                 type="button"
@@ -351,7 +313,7 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenLogin('student')}
-                className="neu-btn-secondary px-5 py-2.5 rounded-xl text-xs font-medium"
+                className="neu-btn-secondary px-5 py-2.5 rounded-xl text-xs font-semibold"
               >
                 Student Login
               </button>
@@ -361,67 +323,60 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
 
         {/* PUBLIC COURSES INDEX (/courses) */}
         {!loading && !notFoundError && !courseSlug && !detail && (
-          <div className="space-y-8 bx-panel-enter">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-6">
+          <div className="space-y-10 bx-panel-enter">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#DDE1EA] pb-6">
               <div>
                 <button
                   type="button"
                   onClick={onNavigateHome}
-                  className="inline-flex items-center gap-1.5 text-xs text-[#BFC3C9] hover:text-white mb-3"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#747B86] hover:text-[#142B50] mb-2"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   Back to Home
                 </button>
-                <p className="text-xs font-mono tracking-[0.22em] text-[#BFC3C9]">PUBLIC CURRICULUM CATALOGUE</p>
-                <h1 className="font-display text-3xl sm:text-4xl font-bold text-white mt-1">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#7599C8]">
+                  {INSTITUTE_NAME} CURRICULUM
+                </p>
+                <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#142B50] mt-1">
                   Course Roadmaps &amp; Published Syllabi
                 </h1>
-                <p className="text-sm text-[#BFC3C9] mt-2 max-w-2xl">
-                  Inspect full beginner-to-advanced roadmaps, module breakdowns, tools covered, and capstone project expectations with zero account required.
+                <p className="text-sm text-[#747B86] mt-2 max-w-2xl">
+                  Review complete beginner-to-advanced roadmaps, module topics, practical projects, and course durations without logging in.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onOpenLogin('student')}
-                className="neu-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold shrink-0"
+              <a
+                href={`tel:${INSTITUTE_CONTACT_PHONE}`}
+                className="neu-btn-gold inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold shrink-0"
               >
-                Student Login
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
+                <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                Admissions: {INSTITUTE_CONTACT_PHONE}
+              </a>
             </div>
 
-            {indexCourses.length === 0 ? (
-              <div className="liquid-glass rounded-2xl p-10 text-center text-sm text-[#BFC3C9]">
-                No public course syllabi are currently published.
-              </div>
-            ) : (
+            <div className="space-y-4">
+              <h2 className="font-display text-xl font-bold text-[#142B50]">8 Core Technology Courses</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
                 {indexCourses.map((c, idx) => (
-                  <article
-                    key={c.id}
-                    className="neu-card rounded-2xl p-6 flex flex-col justify-between gap-5"
-                  >
+                  <article key={c.id} className="neu-card rounded-2xl p-6 flex flex-col justify-between gap-5">
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-3">
-                        <div className="w-11 h-11 rounded-xl neu-inset flex items-center justify-center text-white">
+                        <div className="w-11 h-11 rounded-xl bg-[#142B50] text-[#D6AD55] flex items-center justify-center">
                           <CourseIcon iconKey={c.icon_key} className="w-5 h-5" />
                         </div>
-                        <span className="font-mono text-xs text-[#8E939B] tabular-nums">
+                        <span className="font-mono text-xs font-semibold text-[#747B86] tabular-nums">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
                       </div>
 
-                      <h2 className="font-display text-lg font-bold text-white">{c.title}</h2>
-                      <p className="text-xs text-[#BFC3C9] leading-relaxed line-clamp-3">
-                        {c.short_description}
-                      </p>
+                      <h3 className="font-display text-lg font-bold text-[#142B50]">{c.title}</h3>
+                      <p className="text-xs text-[#747B86] leading-relaxed line-clamp-3">{c.short_description}</p>
 
                       {c.tools_and_technologies.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-1">
                           {c.tools_and_technologies.slice(0, 4).map((tool) => (
                             <span
                               key={tool}
-                              className="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[10px] font-mono text-[#D2D5DA]"
+                              className="px-2 py-0.5 rounded-md bg-[#F1F2F6] border border-[#DDE1EA] text-[10px] font-mono text-[#142B50]"
                             >
                               {tool}
                             </span>
@@ -430,10 +385,10 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                       )}
                     </div>
 
-                    <div className="space-y-3 pt-4 border-t border-white/10">
-                      <div className="flex items-center justify-between text-[11px] font-mono text-[#BFC3C9]">
-                        <span>{c.module_count} Modules · {c.chapter_count} Chapters</span>
-                        <span>{c.total_estimated_hours}h</span>
+                    <div className="space-y-3 pt-4 border-t border-[#EDEEF1]">
+                      <div className="flex items-center justify-between text-[11px] font-mono text-[#747B86]">
+                        <span>{c.module_count} Modules · {c.chapter_count} Lessons</span>
+                        <span className="font-semibold text-[#142B50]">{c.estimated_duration || `${c.total_estimated_hours}h`}</span>
                       </div>
                       <button
                         type="button"
@@ -447,82 +402,103 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                   </article>
                 ))}
               </div>
-            )}
+            </div>
+
+            <div className="space-y-4 pt-4">
+              <h2 className="font-display text-xl font-bold text-[#142B50]">
+                Certificate &amp; Diploma Computer Programs
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                {dipList.map((ac) => (
+                  <div key={ac.slug} className="neu-card-static rounded-2xl p-5 space-y-2.5">
+                    <span className="inline-block font-mono text-[11px] font-bold text-[#142B50] bg-[#EFE3C4]/65 px-2.5 py-0.5 rounded-lg">
+                      {ac.duration_text}
+                    </span>
+                    <h3 className="font-display text-base font-bold text-[#142B50]">{ac.title}</h3>
+                    <p className="text-xs text-[#747B86] leading-relaxed">{ac.short_description}</p>
+                    <button
+                      type="button"
+                      onClick={() => handleNav('/admissions')}
+                      className="text-xs font-semibold text-[#142B50] hover:underline pt-1"
+                    >
+                      Request Admission Details →
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
         {/* SINGLE COURSE PUBLIC SYLLABUS & ROADMAP DETAIL (/courses/:slug) */}
         {!loading && !notFoundError && detail && (
           <div className="space-y-10 bx-panel-enter">
-            {/* Breadcrumb */}
             {!previewCourse && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#BFC3C9]">
-                <button type="button" onClick={onNavigateHome} className="hover:text-white">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#747B86]">
+                <button type="button" onClick={onNavigateHome} className="hover:text-[#142B50]">
                   Home
                 </button>
                 <span aria-hidden="true">/</span>
-                <button type="button" onClick={onNavigateCoursesIndex} className="hover:text-white">
+                <button type="button" onClick={onNavigateCoursesIndex} className="hover:text-[#142B50]">
                   Courses
                 </button>
                 <span aria-hidden="true">/</span>
-                <span className="text-white font-medium">{detail.title}</span>
+                <span className="text-[#142B50] font-semibold">{detail.title}</span>
               </div>
             )}
 
-            {/* Hero Course Overview */}
-            <section className="liquid-glass rounded-3xl p-6 sm:p-10 space-y-6">
+            <section className="neu-card-static rounded-3xl p-6 sm:p-10 space-y-6">
               <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
                 <div className="space-y-4 max-w-3xl">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl neu-inset flex items-center justify-center text-white shrink-0">
+                  <div className="flex flex-wrap items-center gap-3.5">
+                    <div className="w-12 h-12 rounded-2xl bg-[#142B50] text-[#D6AD55] flex items-center justify-center shrink-0">
                       <CourseIcon iconKey={detail.icon_key} className="w-6 h-6" />
                     </div>
                     <div>
-                      <p className="text-[11px] font-mono tracking-[0.22em] text-[#BFC3C9] uppercase">
-                        BALIXA STUDIO SYLLABUS &amp; ROADMAP
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#7599C8]">
+                        {INSTITUTE_NAME} · SYLLABUS &amp; ROADMAP
                       </p>
-                      <h1 className="font-display text-2xl sm:text-4xl font-bold text-white mt-0.5">
+                      <h1 className="font-display text-2xl sm:text-4xl font-bold text-[#142B50] mt-0.5">
                         {detail.title}
                       </h1>
                     </div>
                   </div>
 
-                  <p className="text-sm sm:text-base text-[#E5E7EB] leading-relaxed">
+                  <p className="text-sm sm:text-base text-[#252A32] leading-relaxed">
                     {sec.show_overview ? detail.full_description || detail.short_description : detail.short_description}
                   </p>
 
                   {sec.show_overview && detail.intro_markdown && (
-                    <div className="neu-inset rounded-2xl p-4 text-xs sm:text-sm text-[#BFC3C9] leading-relaxed whitespace-pre-line">
+                    <div className="neu-inset rounded-2xl p-4 text-xs sm:text-sm text-[#747B86] leading-relaxed whitespace-pre-line">
                       {detail.intro_markdown}
                     </div>
                   )}
                 </div>
 
-                {/* Quick Metrics + Action Card */}
-                <div className="w-full lg:w-80 shrink-0 neu-card-static rounded-2xl p-5 space-y-4">
+                <div className="w-full lg:w-80 shrink-0 neu-inset rounded-2xl p-5 space-y-4">
                   <div className="grid grid-cols-2 gap-3 text-center">
-                    <div className="neu-inset rounded-xl p-3">
-                      <p className="font-mono text-lg font-bold text-white tabular-nums">{detail.module_count}</p>
-                      <p className="text-[11px] text-[#BFC3C9]">Modules</p>
+                    <div className="bg-white rounded-xl p-3 border border-[#DDE1EA]">
+                      <p className="font-mono text-lg font-bold text-[#142B50] tabular-nums">{detail.module_count}</p>
+                      <p className="text-[11px] text-[#747B86]">Modules</p>
                     </div>
-                    <div className="neu-inset rounded-xl p-3">
-                      <p className="font-mono text-lg font-bold text-white tabular-nums">{detail.chapter_count}</p>
-                      <p className="text-[11px] text-[#BFC3C9]">Chapters</p>
+                    <div className="bg-white rounded-xl p-3 border border-[#DDE1EA]">
+                      <p className="font-mono text-lg font-bold text-[#142B50] tabular-nums">{detail.chapter_count}</p>
+                      <p className="text-[11px] text-[#747B86]">Chapters</p>
                     </div>
-                    <div className="neu-inset rounded-xl p-3">
-                      <p className="font-mono text-lg font-bold text-white tabular-nums">{detail.roadmap_stages.length}</p>
-                      <p className="text-[11px] text-[#BFC3C9]">Roadmap Stages</p>
+                    <div className="bg-white rounded-xl p-3 border border-[#DDE1EA]">
+                      <p className="font-mono text-lg font-bold text-[#142B50] tabular-nums">{detail.roadmap_stages.length}</p>
+                      <p className="text-[11px] text-[#747B86]">Roadmap Stages</p>
                     </div>
-                    <div className="neu-inset rounded-xl p-3">
-                      <p className="font-mono text-lg font-bold text-white tabular-nums">{detail.projects.length}</p>
-                      <p className="text-[11px] text-[#BFC3C9]">Projects</p>
+                    <div className="bg-white rounded-xl p-3 border border-[#DDE1EA]">
+                      <p className="font-mono text-lg font-bold text-[#142B50] tabular-nums">{detail.projects.length}</p>
+                      <p className="text-[11px] text-[#747B86]">Projects</p>
                     </div>
                   </div>
 
                   {sec.show_duration && detail.estimated_duration && (
-                    <div className="flex items-center gap-2.5 text-xs text-[#F5F5F5] px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10">
-                      <Clock className="w-4 h-4 text-[#BFC3C9] shrink-0" aria-hidden="true" />
-                      <span>{detail.estimated_duration}</span>
+                    <div className="flex items-center gap-2.5 text-xs font-semibold text-[#142B50] px-3 py-2.5 rounded-xl bg-white border border-[#DDE1EA]">
+                      <Clock className="w-4 h-4 text-[#D6AD55] shrink-0" aria-hidden="true" />
+                      <span>Duration: {detail.estimated_duration}</span>
                     </div>
                   )}
 
@@ -537,9 +513,9 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                     </button>
                     <a
                       href="#enrollment-access"
-                      className="neu-btn-secondary w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-medium"
+                      className="neu-btn-secondary w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold"
                     >
-                      Get Course Access
+                      Admission Enquiry
                     </a>
                   </div>
                 </div>
@@ -551,14 +527,14 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
               <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {sec.show_objectives && detail.learning_objectives.length > 0 && (
                   <div className="neu-card-static rounded-2xl p-6 space-y-3">
-                    <div className="flex items-center gap-2 text-white">
-                      <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                    <div className="flex items-center gap-2 text-[#142B50]">
+                      <ShieldCheck className="w-4 h-4 text-[#D6AD55]" aria-hidden="true" />
                       <h2 className="font-display text-lg font-bold">Learning Objectives</h2>
                     </div>
-                    <ul className="space-y-2 text-xs sm:text-sm text-[#D2D5DA]">
+                    <ul className="space-y-2 text-xs sm:text-sm text-[#252A32]">
                       {detail.learning_objectives.map((obj, i) => (
                         <li key={i} className="flex items-start gap-2.5">
-                          <CheckCircle2 className="w-4 h-4 text-white shrink-0 mt-0.5" aria-hidden="true" />
+                          <CheckCircle2 className="w-4 h-4 text-[#142B50] shrink-0 mt-0.5" aria-hidden="true" />
                           <span>{obj}</span>
                         </li>
                       ))}
@@ -568,14 +544,14 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
 
                 {sec.show_prerequisites && detail.prerequisites.length > 0 && (
                   <div className="neu-card-static rounded-2xl p-6 space-y-3">
-                    <div className="flex items-center gap-2 text-white">
-                      <Layers className="w-4 h-4" aria-hidden="true" />
+                    <div className="flex items-center gap-2 text-[#142B50]">
+                      <Layers className="w-4 h-4 text-[#D6AD55]" aria-hidden="true" />
                       <h2 className="font-display text-lg font-bold">Prerequisites</h2>
                     </div>
-                    <ul className="space-y-2 text-xs sm:text-sm text-[#D2D5DA]">
+                    <ul className="space-y-2 text-xs sm:text-sm text-[#252A32]">
                       {detail.prerequisites.map((pre, i) => (
                         <li key={i} className="flex items-start gap-2.5">
-                          <span className="font-mono text-xs text-[#8E939B] mt-0.5">0{i + 1}</span>
+                          <span className="font-mono text-xs font-bold text-[#7599C8] mt-0.5">0{i + 1}</span>
                           <span>{pre}</span>
                         </li>
                       ))}
@@ -585,16 +561,13 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
 
                 {sec.show_skills && detail.skills.length > 0 && (
                   <div className="neu-card-static rounded-2xl p-6 space-y-3">
-                    <div className="flex items-center gap-2 text-white">
-                      <Compass className="w-4 h-4" aria-hidden="true" />
-                      <h2 className="font-display text-lg font-bold">Skills You Will Develop</h2>
+                    <div className="flex items-center gap-2 text-[#142B50]">
+                      <Compass className="w-4 h-4 text-[#D6AD55]" aria-hidden="true" />
+                      <h2 className="font-display text-lg font-bold">Skills Developed</h2>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {detail.skills.map((skill) => (
-                        <span
-                          key={skill}
-                          className="px-3 py-1.5 rounded-xl neu-inset text-xs text-[#F5F5F5]"
-                        >
+                        <span key={skill} className="px-3 py-1.5 rounded-xl neu-inset text-xs font-medium text-[#142B50]">
                           {skill}
                         </span>
                       ))}
@@ -604,15 +577,15 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
 
                 {sec.show_tools && detail.tools_and_technologies.length > 0 && (
                   <div className="neu-card-static rounded-2xl p-6 space-y-3">
-                    <div className="flex items-center gap-2 text-white">
-                      <Wrench className="w-4 h-4" aria-hidden="true" />
-                      <h2 className="font-display text-lg font-bold">Tools &amp; Technologies Covered</h2>
+                    <div className="flex items-center gap-2 text-[#142B50]">
+                      <Wrench className="w-4 h-4 text-[#D6AD55]" aria-hidden="true" />
+                      <h2 className="font-display text-lg font-bold">Tools &amp; Technologies</h2>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {detail.tools_and_technologies.map((tool) => (
                         <span
                           key={tool}
-                          className="px-3 py-1.5 rounded-xl bg-white/[0.06] border border-white/15 font-mono text-xs text-white"
+                          className="px-3 py-1.5 rounded-xl bg-[#142B50] text-white font-mono text-xs"
                         >
                           {tool}
                         </span>
@@ -623,13 +596,13 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
               </section>
             )}
 
-            {/* Interactive Beginner-to-Advanced Learning Roadmap Timeline */}
+            {/* Roadmap Timeline */}
             {sec.show_roadmap && detail.roadmap_stages.length > 0 && (
               <section className="space-y-4">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
-                    <p className="text-xs font-mono tracking-[0.2em] text-[#BFC3C9]">STEP-BY-STEP PROGRESSION</p>
-                    <h2 className="font-display text-2xl font-bold text-white mt-0.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#7599C8]">STEP-BY-STEP PROGRESSION</p>
+                    <h2 className="font-display text-2xl font-bold text-[#142B50] mt-0.5">
                       Beginner-to-Advanced Learning Roadmap
                     </h2>
                   </div>
@@ -643,20 +616,20 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                       });
                       setExpandedStageIds(next);
                     }}
-                    className="neu-btn-secondary px-3.5 py-1.5 rounded-xl text-xs"
+                    className="neu-btn-secondary px-3.5 py-1.5 rounded-xl text-xs font-semibold"
                   >
                     {detail.roadmap_stages.every((s) => expandedStageIds[s.id]) ? 'Collapse All' : 'Expand All Stages'}
                   </button>
                 </div>
 
-                <div className="relative pl-4 sm:pl-6 border-l border-white/15 space-y-4">
+                <div className="relative pl-4 sm:pl-6 border-l-2 border-[#142B50]/20 space-y-4">
                   {detail.roadmap_stages.map((st, idx) => {
                     const isOpen = Boolean(expandedStageIds[st.id]);
                     return (
                       <div key={st.id} className="relative">
                         <span
                           aria-hidden="true"
-                          className="w-3 h-3 rounded-full bg-white border-2 border-[#080808] absolute -left-[22px] sm:-left-[30px] top-5"
+                          className="w-3.5 h-3.5 rounded-full bg-[#D6AD55] border-2 border-[#142B50] absolute -left-[23px] sm:-left-[31px] top-5"
                         />
                         <div className="neu-card-static rounded-2xl overflow-hidden">
                           <button
@@ -665,35 +638,33 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                               setExpandedStageIds((prev) => ({ ...prev, [st.id]: !prev[st.id] }))
                             }
                             aria-expanded={isOpen}
-                            className="w-full text-left px-5 py-4 flex items-center justify-between gap-4 hover:bg-white/[0.02] transition-colors"
+                            className="w-full text-left px-5 py-4 flex items-center justify-between gap-4 hover:bg-[#F6F5F1] transition-colors"
                           >
                             <div className="space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-white text-black font-semibold">
+                                <span className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded bg-[#142B50] text-[#D6AD55] font-bold">
                                   Stage {idx + 1} · {st.stage_key.replace('_', ' ')}
                                 </span>
-                                <span className="font-mono text-[11px] text-[#BFC3C9]">
-                                  ~{st.estimated_hours} hrs
-                                </span>
+                                <span className="font-mono text-[11px] text-[#747B86]">~{st.estimated_hours} hrs</span>
                               </div>
-                              <h3 className="font-display text-base sm:text-lg font-semibold text-white">
+                              <h3 className="font-display text-base sm:text-lg font-bold text-[#142B50]">
                                 {st.title}
                               </h3>
-                              <p className="text-xs text-[#BFC3C9]">{st.description}</p>
+                              <p className="text-xs text-[#747B86]">{st.description}</p>
                             </div>
                             {isOpen ? (
-                              <ChevronUp className="w-4 h-4 text-[#BFC3C9] shrink-0" />
+                              <ChevronUp className="w-4 h-4 text-[#142B50] shrink-0" />
                             ) : (
-                              <ChevronDown className="w-4 h-4 text-[#BFC3C9] shrink-0" />
+                              <ChevronDown className="w-4 h-4 text-[#747B86] shrink-0" />
                             )}
                           </button>
 
                           {isOpen && (
-                            <div className="px-5 pb-5 pt-2 border-t border-white/10 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                            <div className="px-5 pb-5 pt-3 border-t border-[#EDEEF1] grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                               {st.topics.length > 0 && (
                                 <div className="neu-inset rounded-xl p-3.5 space-y-1.5">
-                                  <p className="font-semibold text-white">Topics Covered</p>
-                                  <ul className="space-y-1 text-[#BFC3C9]">
+                                  <p className="font-bold text-[#142B50]">Topics Covered</p>
+                                  <ul className="space-y-1 text-[#252A32]">
                                     {st.topics.map((t, i) => (
                                       <li key={i}>• {t}</li>
                                     ))}
@@ -702,8 +673,8 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                               )}
                               {st.practical_tasks.length > 0 && (
                                 <div className="neu-inset rounded-xl p-3.5 space-y-1.5">
-                                  <p className="font-semibold text-white">Practical Exercises</p>
-                                  <ul className="space-y-1 text-[#BFC3C9]">
+                                  <p className="font-bold text-[#142B50]">Practical Labs</p>
+                                  <ul className="space-y-1 text-[#252A32]">
                                     {st.practical_tasks.map((t, i) => (
                                       <li key={i}>• {t}</li>
                                     ))}
@@ -711,14 +682,14 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                                 </div>
                               )}
                               <div className="neu-inset rounded-xl p-3.5 space-y-1.5">
-                                <p className="font-semibold text-white">Milestones &amp; Project</p>
-                                <ul className="space-y-1 text-[#BFC3C9]">
+                                <p className="font-bold text-[#142B50]">Milestones</p>
+                                <ul className="space-y-1 text-[#252A32]">
                                   {st.milestone_checkpoints.map((m, i) => (
                                     <li key={i}>✓ {m}</li>
                                   ))}
                                 </ul>
                                 {st.linked_project_title && (
-                                  <p className="pt-1 text-[11px] font-mono text-white">
+                                  <p className="pt-1 text-[11px] font-mono font-semibold text-[#142B50]">
                                     Project: {st.linked_project_title}
                                   </p>
                                 )}
@@ -733,16 +704,16 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
               </section>
             )}
 
-            {/* Complete Published Syllabus */}
+            {/* Published Syllabus */}
             {sec.show_syllabus && detail.modules.length > 0 && (
               <section className="space-y-4">
                 <div>
-                  <p className="text-xs font-mono tracking-[0.2em] text-[#BFC3C9]">COMPLETE PUBLISHED CURRICULUM</p>
-                  <h2 className="font-display text-2xl font-bold text-white mt-0.5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#7599C8]">COMPLETE CURRICULUM</p>
+                  <h2 className="font-display text-2xl font-bold text-[#142B50] mt-0.5">
                     Modules &amp; Chapter Syllabus
                   </h2>
                   {detail.syllabus_summary && (
-                    <p className="text-xs sm:text-sm text-[#BFC3C9] mt-1">{detail.syllabus_summary}</p>
+                    <p className="text-xs sm:text-sm text-[#747B86] mt-1">{detail.syllabus_summary}</p>
                   )}
                 </div>
 
@@ -750,33 +721,35 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                   {detail.modules.map((mod, mIdx) => {
                     const isOpen = Boolean(expandedModuleIds[mod.id]);
                     return (
-                      <div key={mod.id} className="liquid-glass rounded-2xl overflow-hidden">
+                      <div key={mod.id} className="neu-card-static rounded-2xl overflow-hidden">
                         <button
                           type="button"
                           onClick={() =>
                             setExpandedModuleIds((prev) => ({ ...prev, [mod.id]: !prev[mod.id] }))
                           }
                           aria-expanded={isOpen}
-                          className="w-full text-left px-5 py-4 flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors"
+                          className="w-full text-left px-5 py-4 flex items-center justify-between gap-4 hover:bg-[#F6F5F1] transition-colors"
                         >
                           <div className="space-y-1">
-                            <p className="font-mono text-[11px] text-[#8E939B]">
+                            <p className="font-mono text-[11px] font-semibold text-[#7599C8]">
                               MODULE {String(mIdx + 1).padStart(2, '0')} · {mod.chapters.length} CHAPTER(S)
                             </p>
-                            <h3 className="font-display text-base sm:text-lg font-bold text-white">{mod.title}</h3>
-                            {mod.description && <p className="text-xs text-[#BFC3C9]">{mod.description}</p>}
+                            <h3 className="font-display text-base sm:text-lg font-bold text-[#142B50]">
+                              {mod.title}
+                            </h3>
+                            {mod.description && <p className="text-xs text-[#747B86]">{mod.description}</p>}
                           </div>
                           {isOpen ? (
-                            <ChevronUp className="w-4 h-4 text-[#BFC3C9] shrink-0" />
+                            <ChevronUp className="w-4 h-4 text-[#142B50] shrink-0" />
                           ) : (
-                            <ChevronDown className="w-4 h-4 text-[#BFC3C9] shrink-0" />
+                            <ChevronDown className="w-4 h-4 text-[#747B86] shrink-0" />
                           )}
                         </button>
 
                         {isOpen && (
-                          <div className="px-5 pb-4 pt-2 border-t border-white/10 space-y-2">
+                          <div className="px-5 pb-4 pt-3 border-t border-[#EDEEF1] space-y-2">
                             {mod.chapters.length === 0 ? (
-                              <p className="text-xs text-[#8E939B] py-2">
+                              <p className="text-xs text-[#747B86] py-2">
                                 Chapters are currently scheduled or being prepared.
                               </p>
                             ) : (
@@ -786,21 +759,19 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                                   className="neu-inset rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
                                 >
                                   <div className="space-y-0.5 max-w-3xl">
-                                    <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-white">
-                                      <BookOpen className="w-3.5 h-3.5 text-[#BFC3C9] shrink-0" aria-hidden="true" />
+                                    <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#142B50]">
+                                      <BookOpen className="w-3.5 h-3.5 text-[#7599C8] shrink-0" aria-hidden="true" />
                                       <span>
                                         {mIdx + 1}.{cIdx + 1} {ch.title}
                                       </span>
                                     </div>
-                                    {ch.summary && <p className="text-xs text-[#BFC3C9] pl-5">{ch.summary}</p>}
+                                    {ch.summary && <p className="text-xs text-[#747B86] pl-5">{ch.summary}</p>}
                                   </div>
                                   <div className="flex items-center gap-2 shrink-0">
-                                    <span className="font-mono text-[11px] text-[#8E939B]">
-                                      {ch.duration_minutes} min
-                                    </span>
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/[0.05] text-[10px] font-mono text-[#BFC3C9]">
+                                    <span className="font-mono text-[11px] text-[#747B86]">{ch.duration_minutes} min</span>
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-white border border-[#DDE1EA] text-[10px] font-mono text-[#142B50]">
                                       <Lock className="w-3 h-3" aria-hidden="true" />
-                                      Enrolled Access
+                                      Student Portal
                                     </span>
                                   </div>
                                 </div>
@@ -815,24 +786,31 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
               </section>
             )}
 
-            {/* Practical Projects & Career Outcomes */}
-            {(sec.show_projects && detail.projects.length > 0) || (sec.show_career && detail.career_outlook.roles.length > 0) ? (
+            {/* Projects & Career Outlook */}
+            {(sec.show_projects && detail.projects.length > 0) ||
+            (sec.show_career && detail.career_outlook.roles.length > 0) ? (
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 {sec.show_projects && detail.projects.length > 0 && (
-                  <div className={`${sec.show_career && detail.career_outlook.roles.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'} neu-card-static rounded-2xl p-6 space-y-4`}>
-                    <div className="flex items-center gap-2 text-white">
-                      <FolderGit2 className="w-4 h-4" aria-hidden="true" />
-                      <h2 className="font-display text-lg font-bold">Capstone &amp; Practical Project Titles</h2>
+                  <div
+                    className={`${
+                      sec.show_career && detail.career_outlook.roles.length > 0
+                        ? 'lg:col-span-7'
+                        : 'lg:col-span-12'
+                    } neu-card-static rounded-2xl p-6 space-y-4`}
+                  >
+                    <div className="flex items-center gap-2 text-[#142B50]">
+                      <FolderGit2 className="w-4 h-4 text-[#D6AD55]" aria-hidden="true" />
+                      <h2 className="font-display text-lg font-bold">Practical Project Titles</h2>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {detail.projects.map((p) => (
-                        <div key={p.id} className="neu-inset rounded-xl p-4 space-y-2">
-                          <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[#BFC3C9]">
-                            <span className="uppercase">{p.level}</span>
+                        <div key={p.id} className="neu-inset rounded-xl p-4 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[#7599C8]">
+                            <span className="uppercase font-bold">{p.level}</span>
                             <span>~{p.estimated_hours}h</span>
                           </div>
-                          <h3 className="text-sm font-semibold text-white">{p.title}</h3>
-                          <p className="text-xs text-[#BFC3C9] leading-relaxed">{p.objective}</p>
+                          <h3 className="text-sm font-bold text-[#142B50]">{p.title}</h3>
+                          <p className="text-xs text-[#747B86] leading-relaxed">{p.objective}</p>
                         </div>
                       ))}
                     </div>
@@ -840,13 +818,17 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                 )}
 
                 {sec.show_career && (detail.career_outlook.roles.length > 0 || detail.career_outlook.skills_summary) && (
-                  <div className={`${sec.show_projects && detail.projects.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'} neu-card-static rounded-2xl p-6 space-y-4`}>
-                    <div className="flex items-center gap-2 text-white">
-                      <Briefcase className="w-4 h-4" aria-hidden="true" />
+                  <div
+                    className={`${
+                      sec.show_projects && detail.projects.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'
+                    } neu-card-static rounded-2xl p-6 space-y-4`}
+                  >
+                    <div className="flex items-center gap-2 text-[#142B50]">
+                      <Briefcase className="w-4 h-4 text-[#D6AD55]" aria-hidden="true" />
                       <h2 className="font-display text-lg font-bold">Career Outcomes &amp; Roles</h2>
                     </div>
                     {detail.career_outlook.skills_summary && (
-                      <p className="text-xs text-[#BFC3C9] leading-relaxed">
+                      <p className="text-xs text-[#747B86] leading-relaxed">
                         {detail.career_outlook.skills_summary}
                       </p>
                     )}
@@ -854,14 +836,14 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                       {detail.career_outlook.roles.map((r) => (
                         <span
                           key={r}
-                          className="px-3 py-1.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white"
+                          className="px-3 py-1.5 rounded-xl neu-inset text-xs font-semibold text-[#142B50]"
                         >
                           {r}
                         </span>
                       ))}
                     </div>
                     {detail.career_outlook.disclaimer && (
-                      <p className="text-[11px] text-[#8E939B] leading-relaxed pt-1">
+                      <p className="text-[11px] text-[#747B86] leading-relaxed pt-1">
                         {detail.career_outlook.disclaimer}
                       </p>
                     )}
@@ -870,19 +852,22 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
               </section>
             ) : null}
 
-            {/* Protected Content Gate + Real Contact / Enrollment Request */}
+            {/* Admission Enquiry Gate */}
             {!previewCourse && (
-              <section id="enrollment-access" className="liquid-glass rounded-3xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+              <section
+                id="enrollment-access"
+                className="neu-card-static rounded-3xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8"
+              >
                 <div className="lg:col-span-5 space-y-4">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white/[0.06] border border-white/15 text-[11px] font-mono text-white">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#EFE3C4]/60 text-[11px] font-bold text-[#142B50]">
                     <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                    LOGIN-PROTECTED STUDY MATERIAL
+                    ENROLLED STUDENT LEARNING PORTAL
                   </div>
-                  <h2 className="font-display text-2xl font-bold text-white">
-                    Ready to Start Learning {detail.title}?
+                  <h2 className="font-display text-2xl font-bold text-[#142B50]">
+                    Enroll in {detail.title}
                   </h2>
-                  <p className="text-xs sm:text-sm text-[#BFC3C9] leading-relaxed">
-                    Full interactive lessons, handwritten classroom notebooks, A4 downloadable PDFs, code labs, timed exams, and mentor-reviewed assignments are unlocked exclusively inside the Student Portal.
+                  <p className="text-xs sm:text-sm text-[#747B86] leading-relaxed">
+                    Full lessons, handwritten-style notebooks, A4 downloadable PDFs, code labs, online assessments, and digital Student ID cards are unlocked upon admission.
                   </p>
                   <div className="flex flex-wrap items-center gap-3 pt-2">
                     <button
@@ -894,25 +879,23 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                     <a
-                      href="mailto:rdshah.work@gmail.com"
-                      className="neu-inset inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs text-[#F5F5F5] hover:text-white transition-colors"
+                      href={`tel:${INSTITUTE_CONTACT_PHONE}`}
+                      className="neu-btn-gold inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold"
                     >
-                      <Mail className="w-3.5 h-3.5 text-[#BFC3C9]" aria-hidden="true" />
-                      <span>rdshah.work@gmail.com</span>
+                      <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                      {INSTITUTE_CONTACT_PHONE}
                     </a>
                   </div>
                 </div>
 
-                <form onSubmit={handleInquiry} className="lg:col-span-7 neu-card-static rounded-2xl p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center gap-2 text-white">
-                    <Mail className="w-4 h-4" aria-hidden="true" />
-                    <h3 className="font-display text-base font-bold">Contact Admissions for Enrollment</h3>
-                  </div>
-
+                <form onSubmit={handleInquiry} className="lg:col-span-7 neu-inset rounded-2xl p-5 sm:p-6 space-y-4">
+                  <h3 className="font-display text-base font-bold text-[#142B50]">
+                    Course Admission Enquiry Form
+                  </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor="pub-inq-name" className="block text-xs text-[#F5F5F5] mb-1">
-                        Full Name
+                      <label htmlFor="pub-inq-name" className="block text-xs font-semibold text-[#142B50] mb-1">
+                        Student Name *
                       </label>
                       <input
                         id="pub-inq-name"
@@ -920,61 +903,58 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
                         required
                         value={inqName}
                         onChange={(e) => setInqName(e.target.value)}
-                        placeholder="Your name"
+                        placeholder="Enter full name"
                         className="neu-input w-full px-3.5 py-2 rounded-xl text-xs"
                       />
                     </div>
                     <div>
-                      <label htmlFor="pub-inq-email" className="block text-xs text-[#F5F5F5] mb-1">
-                        Email Address
+                      <label htmlFor="pub-inq-mob" className="block text-xs font-semibold text-[#142B50] mb-1">
+                        Mobile Number *
                       </label>
                       <input
-                        id="pub-inq-email"
-                        type="email"
+                        id="pub-inq-mob"
+                        type="tel"
                         required
-                        value={inqEmail}
-                        onChange={(e) => setInqEmail(e.target.value)}
-                        placeholder="you@example.com"
+                        value={inqMobile}
+                        onChange={(e) => setInqMobile(e.target.value)}
+                        placeholder="10-digit mobile number"
                         className="neu-input w-full px-3.5 py-2 rounded-xl text-xs"
                       />
                     </div>
                   </div>
-
-                  <div>
-                    <label htmlFor="pub-inq-msg" className="block text-xs text-[#F5F5F5] mb-1">
-                      Message / Batch Preference
-                    </label>
-                    <textarea
-                      id="pub-inq-msg"
-                      rows={3}
-                      required
-                      value={inqMessage}
-                      onChange={(e) => setInqMessage(e.target.value)}
-                      placeholder={`I would like to enroll in ${detail.title}...`}
-                      className="neu-input w-full px-3.5 py-2 rounded-xl text-xs"
-                    />
-                  </div>
-
+                  <input
+                    type="text"
+                    value={inqQual}
+                    onChange={(e) => setInqQual(e.target.value)}
+                    placeholder="Qualification (e.g., 12th Pass / Graduate)"
+                    className="neu-input w-full px-3.5 py-2 rounded-xl text-xs"
+                  />
+                  <textarea
+                    rows={3}
+                    value={inqMessage}
+                    onChange={(e) => setInqMessage(e.target.value)}
+                    placeholder={`I would like admission details for ${detail.title}...`}
+                    className="neu-input w-full px-3.5 py-2 rounded-xl text-xs"
+                  />
                   {inqFeedback && (
                     <div
                       role="status"
                       className={`px-3.5 py-2.5 rounded-xl border text-xs ${
                         inqFeedback.type === 'ok'
-                          ? 'border-white/25 bg-white/[0.06] text-white'
-                          : 'border-red-400/40 bg-red-500/10 text-red-200'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                          : 'border-red-200 bg-red-50 text-red-900'
                       }`}
                     >
                       {inqFeedback.text}
                     </div>
                   )}
-
                   <div className="flex justify-end">
                     <button
                       type="submit"
                       disabled={inqSending}
-                      className="neu-btn-primary px-5 py-2 rounded-xl text-xs font-semibold disabled:opacity-50"
+                      className="neu-btn-primary px-5 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-50"
                     >
-                      {inqSending ? 'Sending...' : 'Request Course Access'}
+                      {inqSending ? 'Submitting...' : 'Submit Enquiry'}
                     </button>
                   </div>
                 </form>
@@ -983,6 +963,8 @@ export const PublicCoursesView: React.FC<PublicCoursesViewProps> = ({
           </div>
         )}
       </main>
+
+      {!previewCourse && <PublicFooter onNavigate={handleNav} onOpenLogin={onOpenLogin} />}
     </div>
   );
 };

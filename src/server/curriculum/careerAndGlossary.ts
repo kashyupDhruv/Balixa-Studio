@@ -15,7 +15,7 @@ export interface PlatformCareerGuideSeed {
 }
 
 const DISCLAIMER =
-  'Educational guidance only — designed to strengthen your readiness. BALIXA STUDIO does not guarantee job offers, internships, or specific income outcomes.';
+  'Educational guidance only — designed to strengthen your readiness. Bright Future Computer Training Centre does not guarantee job offers, internships, or specific income outcomes.';
 
 export const PLATFORM_CAREER_GUIDES: PlatformCareerGuideSeed[] = [
   {

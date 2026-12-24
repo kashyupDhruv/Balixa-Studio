@@ -269,7 +269,7 @@ export function registerFeeRoutes(
     const ledger = computeStudentFeeLedger(db, studentId);
     const cfg = getSystemConfig(db);
     const upiId = cfg.upi_id || '8447078126@fam';
-    const payeeName = cfg.upi_payee_name || 'BALIXA STUDIO';
+    const payeeName = cfg.upi_payee_name || 'Bright Future Computer Training Centre';
     const suggestedAmount = Math.max(100, Math.round(ledger.summary.outstanding_inr || 1000));
     const upiUri = buildUpiPaymentUri({
       upiId,
@@ -459,7 +459,7 @@ export function registerFeeRoutes(
       paymentMethod: String(payment.payment_method),
       paidAt: String(payment.paid_at),
       verifiedAt: String(payment.verified_at || payment.created_at),
-      verifiedBy: String(payment.verified_by || 'BALIXA Administration'),
+      verifiedBy: String(payment.verified_by || 'Bright Future Administration'),
       amountReceivedInr,
       totalPayableInr: ledger.summary.total_payable_inr,
       previousOutstandingInr: prevOut,
@@ -936,7 +936,7 @@ export function registerFeeRoutes(
       paymentMethod: String(payment.payment_method),
       paidAt: String(payment.paid_at),
       verifiedAt: String(payment.verified_at || payment.created_at),
-      verifiedBy: String(payment.verified_by || 'BALIXA Administration'),
+      verifiedBy: String(payment.verified_by || 'Bright Future Administration'),
       amountReceivedInr,
       totalPayableInr: ledger.summary.total_payable_inr,
       previousOutstandingInr: prevOut,

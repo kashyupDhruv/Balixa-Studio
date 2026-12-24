@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
+  Award,
   Bell,
   BookOpen,
-  Briefcase,
   Calendar,
   CheckCircle2,
-  Clock,
+  CreditCard,
+  Download,
   FileText,
   FolderGit2,
   LayoutDashboard,
@@ -15,30 +16,25 @@ import {
   Menu,
   Settings,
   User,
-  Wallet,
   X,
 } from 'lucide-react';
-import { apiJson, formatDateShort, getAuthToken } from '../lib/api';
+import { apiBlob, apiJson, formatDateShort } from '../lib/api';
 import type { CourseItem, NotificationItem, ProjectBriefItem, StudentProfile } from '../shared/types';
-import { BalixaLogo } from './BalixaLogo';
+import { InstituteLogo } from './BalixaLogo';
 import { CourseIcon } from './CourseIcon';
-import { CareerHubView } from './student/CareerHubView';
 import { CourseLearningView } from './student/CourseLearningView';
-import { MyFeesView } from './student/MyFeesView';
+import { MyIdCardView } from './student/MyIdCardView';
 import { MyProjectsView } from './student/MyProjectsView';
 import { NotesPaymentView } from './student/NotesPaymentView';
 import { ResourceCenterView } from './student/ResourceCenterView';
-import { StudyPlannerView } from './student/StudyPlannerView';
 
 type StudentTab =
   | 'overview'
+  | 'idcard'
   | 'courses'
   | 'notes'
   | 'resources'
-  | 'planner'
-  | 'career'
   | 'projects'
-  | 'fees'
   | 'notifications'
   | 'profile';
 
@@ -71,7 +67,17 @@ interface DashboardResponse {
       course_title: string;
     } | null;
   };
-  courses: Array<CourseItem & { completed_count: number; pending_count: number; progress_pct: number }>;
+  courses: Array<
+    CourseItem & {
+      completed_count: number;
+      pending_count: number;
+      progress_pct: number;
+      batch_name?: string | null;
+      enrollment_status?: string | null;
+      course_start_date?: string | null;
+      expected_completion_date?: string | null;
+    }
+  >;
   recentActivity: Array<{
     updated_at: string;
     lesson_title: string;
@@ -79,6 +85,43 @@ interface DashboardResponse {
     completed: number;
     quiz_score: number | null;
   }>;
+}
+
+interface SimsOverviewResponse {
+  enrollments: Array<{
+    course_id: number;
+    course_title: string;
+    batch_code?: string | null;
+    batch_name?: string | null;
+    schedule_text?: string | null;
+    batch_instructor?: string | null;
+    instructor_name?: string | null;
+    completion_status?: string | null;
+  }>;
+  attendanceStats: {
+    totalDays: number;
+    presentDays: number;
+    lateDays: number;
+    absentDays: number;
+    excusedDays: number;
+    percentage: number;
+  };
+  certificates: Array<{
+    id: number;
+    certificate_code: string;
+    course_title_snapshot: string;
+    issue_date: string;
+    grade_remark: string;
+    status: string;
+  }>;
+  feeSummary: {
+    has_plan: boolean;
+    outstanding_inr: number;
+    net_paid_inr: number;
+  };
+  siteConfig?: {
+    razorpay_enabled?: boolean;
+  };
 }
 
 interface StudentPortalProps {
@@ -90,11 +133,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
   const [tab, setTab] = useState<StudentTab>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
+  const [simsOverview, setSimsOverview] = useState<SimsOverviewResponse | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeCourseId, setActiveCourseId] = useState<number | null>(null);
   const [notesCourseFilter, setNotesCourseFilter] = useState<number | null>(null);
   const [contentRevision, setContentRevision] = useState<number>(1);
+  const [busyCertCode, setBusyCertCode] = useState<string | null>(null);
   const [pendingProjectBrief, setPendingProjectBrief] = useState<{
     courseId: number;
     brief: ProjectBriefItem;
@@ -114,13 +159,15 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
   const loadDashboard = async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);
     try {
-      const [dash, notif, statusRes] = await Promise.all([
+      const [dash, notif, simsRes, statusRes] = await Promise.all([
         apiJson<DashboardResponse>('/api/student/dashboard'),
         apiJson<{ notifications: NotificationItem[] }>('/api/student/notifications'),
+        apiJson<SimsOverviewResponse>('/api/student/sims-overview').catch(() => null),
         apiJson<{ contentRevision: number }>('/api/student/updates/status').catch(() => ({ contentRevision: 1 })),
       ]);
       setDashboard(dash);
       setNotifications(notif.notifications);
+      if (simsRes) setSimsOverview(simsRes);
       setContentRevision(statusRes.contentRevision || 1);
       if (!opts?.silent) {
         setFullName(dash.profile.full_name || '');
@@ -141,11 +188,9 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Authenticated SSE live update listener + focus/periodic revalidation fallback
+  // Periodic revision polling & window-focus revalidation (Firestore-safe, zero SSE 404 errors)
   useEffect(() => {
     let cancelled = false;
-    let activeController: AbortController | null = null;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     const applyRevisionUpdate = (nextRev: number, announce = true) => {
       setContentRevision((prev) => {
@@ -167,58 +212,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
       }
     };
 
-    const connectSse = async () => {
-      const token = getAuthToken();
-      if (!token || cancelled) return;
-      activeController = new AbortController();
-      try {
-        const response = await fetch('/api/student/updates/stream', {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: activeController.signal,
-        });
-        if (!response.ok || !response.body) {
-          throw new Error('SSE unavailable');
-        }
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-
-        while (!cancelled) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split('\n\n');
-          buffer = frames.pop() || '';
-          for (const frame of frames) {
-            const lines = frame.split('\n');
-            let evtName = 'message';
-            let dataStr = '';
-            for (const line of lines) {
-              if (line.startsWith('event:')) evtName = line.slice(6).trim();
-              else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
-            }
-            if (!dataStr) continue;
-            try {
-              const parsed = JSON.parse(dataStr) as { revision?: number; contentRevision?: number };
-              if (evtName === 'content_updated' && typeof parsed.revision === 'number') {
-                applyRevisionUpdate(parsed.revision, true);
-              } else if (evtName === 'connected' && typeof parsed.contentRevision === 'number') {
-                applyRevisionUpdate(parsed.contentRevision, false);
-              }
-            } catch {
-              // ignore heartbeat/non-json frames
-            }
-          }
-        }
-      } catch {
-        // reconnect smoothly on transient drop
-      }
-      if (!cancelled) {
-        reconnectTimer = setTimeout(connectSse, 8000);
-      }
-    };
-
-    connectSse();
     const pollInterval = setInterval(checkStatus, 30_000);
     const onFocus = () => {
       checkStatus();
@@ -227,8 +220,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
 
     return () => {
       cancelled = true;
-      activeController?.abort();
-      if (reconnectTimer) clearTimeout(reconnectTimer);
       clearInterval(pollInterval);
       window.removeEventListener('focus', onFocus);
     };
@@ -247,8 +238,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
       setTab('notes');
     } else if (n.link_view === 'projects') {
       setTab('projects');
-    } else if (n.link_view === 'fees') {
-      setTab('fees');
+    } else if (n.link_view === 'idcard') {
+      setTab('idcard');
     } else if (n.link_view === 'profile') {
       setTab('profile');
     }
@@ -295,26 +286,44 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
     }
   };
 
+  const handleDownloadCertificate = async (certCode: string) => {
+    setBusyCertCode(certCode);
+    try {
+      const { blob, filename } = await apiBlob(`/api/student/certificates/${encodeURIComponent(certCode)}/pdf`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || `${certCode}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      onNotify(`Certificate ${certCode} downloaded.`, 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to download certificate.', 'err');
+    } finally {
+      setBusyCertCode(null);
+    }
+  };
+
   const unreadCount = notifications.filter((n) => n.is_read === 0).length;
 
   const navItems: Array<{ id: StudentTab; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'overview', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
+    { id: 'idcard', label: 'My ID Card', shortLabel: 'ID Card', icon: CreditCard },
     { id: 'courses', label: 'My Courses', shortLabel: 'Courses', icon: BookOpen },
     { id: 'notes', label: 'Notes & PDFs', shortLabel: 'Notes', icon: FileText },
     { id: 'resources', label: 'Resources & Glossary', shortLabel: 'Resources', icon: Library },
-    { id: 'planner', label: 'Study Planner', shortLabel: 'Planner', icon: Clock },
-    { id: 'career', label: 'Career Hub', shortLabel: 'Career', icon: Briefcase },
     { id: 'projects', label: 'My Projects', shortLabel: 'Projects', icon: FolderGit2 },
-    { id: 'fees', label: 'My Fees & Receipts', shortLabel: 'Fees', icon: Wallet },
     { id: 'notifications', label: unreadCount > 0 ? `Notifications (${unreadCount})` : 'Notifications', shortLabel: 'Alerts', icon: Bell },
     { id: 'profile', label: 'Profile Settings', shortLabel: 'Profile', icon: Settings },
   ];
 
   const mobileDockItems = navItems.filter((item) =>
-    (['overview', 'courses', 'notes', 'planner', 'projects'] as StudentTab[]).includes(item.id)
+    (['overview', 'idcard', 'courses', 'notes', 'projects'] as StudentTab[]).includes(item.id)
   );
 
-  const initials = (dashboard?.profile.full_name || 'BX')
+  const initials = (dashboard?.profile.full_name || 'BF')
     .split(' ')
     .map((s) => s[0])
     .join('')
@@ -322,19 +331,19 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bx-ambient-canvas text-[#F5F5F5] flex lg:p-4 lg:gap-5">
-      {/* Floating Liquid-Glass Desktop Sidebar */}
-      <aside className="hidden lg:flex w-64 shrink-0 sticky top-4 h-[calc(100vh-2rem)] rounded-3xl bx-sidebar-glass flex-col justify-between p-5">
-        <div className="space-y-7">
+    <div className="min-h-screen bx-ambient-canvas text-[#252A32] flex lg:p-4 lg:gap-5">
+      {/* Warm Editorial Floating Sidebar */}
+      <aside className="hidden lg:flex w-64 shrink-0 sticky top-4 h-[calc(100vh-2rem)] rounded-3xl bx-sidebar-glass flex-col justify-between p-5 no-print">
+        <div className="space-y-6 overflow-y-auto pr-1">
           <div className="flex items-center gap-3 px-1.5">
-            <BalixaLogo size={36} />
-            <div>
-              <p className="font-display text-sm font-bold tracking-[0.14em] text-white">BALIXA STUDIO</p>
-              <p className="text-[10px] tracking-[0.2em] text-[#BFC3C9]">STUDENT PORTAL</p>
+            <InstituteLogo size={36} />
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold tracking-[0.06em] text-[#142B50] truncate">BRIGHT FUTURE</p>
+              <p className="text-[10px] tracking-[0.16em] text-[#747B86] uppercase">STUDENT PORTAL</p>
             </div>
           </div>
 
-          <nav className="space-y-1.5" aria-label="Student Workspace Navigation">
+          <nav className="space-y-1" aria-label="Student Workspace Navigation">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -349,7 +358,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                   className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all whitespace-nowrap ${
                     active
                       ? 'neu-btn-primary font-semibold'
-                      : 'text-[#BFC3C9] hover:bg-white/[0.06] hover:text-white font-medium'
+                      : 'text-[#252A32] hover:bg-[#142B50]/8 hover:text-[#142B50] font-medium'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -360,12 +369,12 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
           </nav>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-3 pt-3 border-t border-[#DDE1EA]">
           {dashboard && (
             <div className="neu-inset rounded-2xl p-3.5 space-y-1 text-xs">
-              <p className="font-semibold text-white truncate">{dashboard.profile.full_name}</p>
-              <p className="font-mono text-[11px] text-[#BFC3C9]">{dashboard.profile.student_id}</p>
-              <p className="text-[11px] text-[#8E939B]">
+              <p className="font-semibold text-[#142B50] truncate">{dashboard.profile.full_name}</p>
+              <p className="font-mono text-[11px] text-[#252A32]">{dashboard.profile.student_id}</p>
+              <p className="text-[11px] text-[#747B86]">
                 Valid until {formatDateShort(dashboard.profile.valid_until)}
               </p>
             </div>
@@ -383,8 +392,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
 
       {/* Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Floating Liquid-Glass Header */}
-        <header className="sticky top-2 lg:top-0 z-30 mx-3 sm:mx-6 lg:mx-0">
+        {/* Top Floating Header */}
+        <header className="sticky top-2 lg:top-0 z-30 mx-3 sm:mx-6 lg:mx-0 no-print">
           <div className="liquid-glass-floating rounded-2xl h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -395,12 +404,20 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
               >
                 {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
               </button>
-              <span className="text-xs font-mono text-[#BFC3C9] truncate">
-                BALIXA STUDIO / {navItems.find((n) => n.id === tab)?.label}
+              <span className="text-xs font-mono text-[#747B86] truncate">
+                BRIGHT FUTURE / <span className="text-[#142B50] font-semibold">{navItems.find((n) => n.id === tab)?.label}</span>
               </span>
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTab('idcard')}
+                className="hidden sm:inline-flex neu-btn-secondary items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold"
+              >
+                <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                ID Card
+              </button>
               <button
                 type="button"
                 onClick={() => setTab('notifications')}
@@ -409,7 +426,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white text-black font-mono text-[10px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#D6AD55] text-[#0B1930] font-mono text-[10px] font-bold flex items-center justify-center">
                     {unreadCount}
                   </span>
                 )}
@@ -419,10 +436,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                 onClick={() => setTab('profile')}
                 className="neu-btn-secondary flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-xl"
               >
-                <span className="w-6 h-6 rounded-lg bg-white text-black font-mono text-[11px] font-bold flex items-center justify-center">
+                <span className="w-6 h-6 rounded-lg bg-[#142B50] text-white font-mono text-[11px] font-bold flex items-center justify-center">
                   {initials}
                 </span>
-                <span className="hidden sm:inline text-xs font-mono text-[#F5F5F5]">
+                <span className="hidden sm:inline text-xs font-mono text-[#142B50] font-semibold">
                   {dashboard?.profile.student_id || 'Student'}
                 </span>
               </button>
@@ -443,7 +460,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                       if (item.id !== 'courses') setActiveCourseId(null);
                     }}
                     className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium ${
-                      tab === item.id ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:bg-white/5'
+                      tab === item.id ? 'neu-btn-primary font-semibold' : 'text-[#252A32] hover:bg-[#142B50]/8'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -454,7 +471,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
               <button
                 type="button"
                 onClick={onLogout}
-                className="neu-btn-secondary w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs text-red-300"
+                className="neu-btn-secondary w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs text-red-700"
               >
                 <LogOut className="w-4 h-4" />
                 Sign Out
@@ -474,25 +491,25 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
               </div>
             </div>
           ) : tab === 'overview' ? (
-            <div className="space-y-8 bx-panel-enter">
-              {/* Liquid-Glass Welcome Panel */}
-              <div className="liquid-glass rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-7 bx-panel-enter">
+              {/* Royal Navy Welcome Bento Banner */}
+              <div className="bf-bento-royal rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-2xl neu-inset font-display text-lg font-bold text-white flex items-center justify-center shrink-0">
+                  <div className="w-14 h-14 rounded-2xl bg-white/10 border border-[#D6AD55]/45 font-display text-lg font-bold text-white flex items-center justify-center shrink-0">
                     {initials}
                   </div>
                   <div>
-                    <p className="text-xs font-mono text-[#BFC3C9]">
+                    <p className="text-xs font-mono text-[#D6AD55]">
                       {dashboard.profile.student_id} · Active Account
                     </p>
                     <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
                       Welcome back, {dashboard.profile.full_name}
                     </h1>
-                    <p className="text-xs text-[#BFC3C9] mt-1.5 leading-relaxed">
-                      <Calendar className="inline w-3.5 h-3.5 mr-1.5 -mt-0.5 text-[#BFC3C9]" aria-hidden="true" />
+                    <p className="text-xs text-white/80 mt-1.5 leading-relaxed">
+                      <Calendar className="inline w-3.5 h-3.5 mr-1.5 -mt-0.5 text-[#D6AD55]" aria-hidden="true" />
                       Validity: {formatDateShort(dashboard.profile.valid_from)} to{' '}
                       {formatDateShort(dashboard.profile.valid_until)} (
-                      <span className="font-mono tabular-nums text-white">
+                      <span className="font-mono tabular-nums text-white font-semibold">
                         {dashboard.profile.days_remaining} days left
                       </span>
                       )
@@ -503,22 +520,30 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
+                    onClick={() => setTab('idcard')}
+                    className="neu-btn-gold px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                    My ID Card
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setTab('projects')}
-                    className="neu-btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap"
+                    className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-white/10 text-white border border-white/25 hover:bg-white/20 whitespace-nowrap"
                   >
                     Upload Project
                   </button>
                   <button
                     type="button"
                     onClick={() => setTab('notes')}
-                    className="neu-btn-secondary px-4 py-2.5 rounded-xl text-xs font-medium whitespace-nowrap"
+                    className="px-4 py-2.5 rounded-xl text-xs font-medium bg-white/10 text-white border border-white/20 hover:bg-white/20 whitespace-nowrap"
                   >
                     Browse Notes & PDFs
                   </button>
                 </div>
               </div>
 
-              {/* Neumorphic KPI Widgets */}
+              {/* KPI Bento Row */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
                   {
@@ -530,16 +555,18 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                   {
                     label: 'Overall Progress',
                     value: `${dashboard.summary.overallProgressPct}%`,
-                    sub: 'Course completion',
+                    sub: `${dashboard.summary.completedLessons} of ${
+                      dashboard.summary.completedLessons + dashboard.summary.pendingLessons
+                    } lessons`,
                     icon: CheckCircle2,
                   },
                   {
-                    label: 'Lessons Completed',
-                    value: `${dashboard.summary.completedLessons} / ${
-                      dashboard.summary.completedLessons + dashboard.summary.pendingLessons
-                    }`,
-                    sub: 'Syllabus lessons',
-                    icon: LayoutDashboard,
+                    label: 'Attendance Rate',
+                    value: `${simsOverview?.attendanceStats.percentage ?? 0}%`,
+                    sub: simsOverview?.attendanceStats.totalDays
+                      ? `${simsOverview.attendanceStats.presentDays} present · ${simsOverview.attendanceStats.totalDays} marked`
+                      : 'No sessions marked yet',
+                    icon: Calendar,
                   },
                   {
                     label: 'My Projects',
@@ -552,16 +579,16 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                   return (
                     <div key={kpi.label} className="neu-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2.5 h-full">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs text-[#BFC3C9] leading-snug">{kpi.label}</p>
+                        <p className="text-xs text-[#747B86] leading-snug">{kpi.label}</p>
                         <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl neu-inset flex items-center justify-center shrink-0">
-                          <KpiIcon className="w-4 h-4 text-[#F5F5F5]" aria-hidden="true" />
+                          <KpiIcon className="w-4 h-4 text-[#142B50]" aria-hidden="true" />
                         </div>
                       </div>
                       <div>
-                        <p className="font-mono text-xl sm:text-2xl font-bold text-white tabular-nums">
+                        <p className="font-mono text-xl sm:text-2xl font-bold text-[#142B50] tabular-nums">
                           {kpi.value}
                         </p>
-                        <p className="mt-0.5 text-[11px] font-mono text-[#8E939B]">{kpi.sub}</p>
+                        <p className="mt-0.5 text-[11px] font-mono text-[#747B86]">{kpi.sub}</p>
                       </div>
                     </div>
                   );
@@ -570,20 +597,20 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
 
               {/* Learning Momentum & Quick Hubs */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <div className="liquid-glass rounded-2xl p-5 flex flex-col justify-between gap-4">
+                <div className="neu-card-static rounded-2xl p-5 flex flex-col justify-between gap-4">
                   <div className="space-y-1">
-                    <p className="text-[11px] font-mono tracking-[0.16em] text-[#BFC3C9]">NEXT RECOMMENDED LESSON</p>
+                    <p className="text-[11px] font-mono tracking-[0.16em] text-[#747B86]">NEXT RECOMMENDED LESSON</p>
                     {dashboard.summary.nextRecommendedLesson ? (
                       <>
-                        <p className="font-display text-base font-semibold text-white">
+                        <p className="font-display text-base font-semibold text-[#142B50]">
                           {dashboard.summary.nextRecommendedLesson.lesson_title}
                         </p>
-                        <p className="text-xs text-[#BFC3C9]">
+                        <p className="text-xs text-[#747B86]">
                           {dashboard.summary.nextRecommendedLesson.course_title}
                         </p>
                       </>
                     ) : (
-                      <p className="text-xs text-[#BFC3C9]">
+                      <p className="text-xs text-[#747B86]">
                         All assigned lessons completed. Review notebooks or attempt final projects!
                       </p>
                     )}
@@ -605,53 +632,47 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
 
                 <div className="neu-card-static rounded-2xl p-5 flex flex-col justify-between gap-4">
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#BFC3C9]">
-                      <span>WEEKLY STUDY PLANNER</span>
-                      <span className="text-white tabular-nums">
-                        {dashboard.summary.studyPlanStats?.completionPct ?? 0}%
+                    <div className="flex items-center justify-between text-[11px] font-mono text-[#747B86]">
+                      <span>NOTES &amp; LEARNING LIBRARY</span>
+                      <span className="text-[#142B50] font-semibold tabular-nums">
+                        {dashboard.summary.bookmarkedNotesCount ?? 0} saved
                       </span>
                     </div>
-                    <p className="font-display text-base font-semibold text-white tabular-nums">
-                      {dashboard.summary.studyPlanStats?.completedMinutes ?? 0} /{' '}
-                      {dashboard.summary.studyPlanStats?.totalPlannedMinutes ??
-                        dashboard.summary.studyPlanStats?.totalMinutes ??
-                        0}{' '}
-                      mins logged
+                    <p className="font-display text-base font-semibold text-[#142B50] tabular-nums">
+                      {dashboard.summary.assignedCourses ?? 0} course{(dashboard.summary.assignedCourses ?? 0) === 1 ? '' : 's'} · {dashboard.summary.completedLessons ?? 0} lessons done
                     </p>
-                    <p className="text-xs text-[#BFC3C9]">
-                      {dashboard.summary.studyPlanStats?.completedTasks ?? 0} of{' '}
-                      {dashboard.summary.studyPlanStats?.totalTasks ?? 0} weekly blocks completed ·{' '}
-                      {dashboard.summary.bookmarkedNotesCount ?? 0} notebooks bookmarked
+                    <p className="text-xs text-[#747B86]">
+                      Access your published course notes, bookmarks, and revision materials in one place.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setTab('planner')}
+                    onClick={() => setTab('notes')}
                     className="neu-btn-secondary inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium w-fit"
                   >
-                    Open Study Planner
+                    Open Notes Library
                   </button>
                 </div>
 
                 <div className="neu-card-static rounded-2xl p-5 flex flex-col justify-between gap-4">
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#BFC3C9]">
-                      <span>FOCUS TOPICS & HUBS</span>
-                      <span className="text-white tabular-nums">
-                        {dashboard.summary.pendingAssessments ?? 0} quizzes open
+                    <div className="flex items-center justify-between text-[11px] font-mono text-[#747B86]">
+                      <span>QUIZZES &amp; HUBS</span>
+                      <span className="text-[#142B50] font-semibold tabular-nums">
+                        {`${dashboard.summary.pendingAssessments ?? 0} quizzes open`}
                       </span>
                     </div>
                     {dashboard.summary.weakTopics && dashboard.summary.weakTopics.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
                         {dashboard.summary.weakTopics.slice(0, 4).map((wt) => (
-                          <span key={wt} className="neu-inset px-2.5 py-1 rounded-lg text-[11px] text-white">
+                          <span key={wt} className="neu-inset px-2.5 py-1 rounded-lg text-[11px] text-[#142B50] font-medium">
                             {wt}
                           </span>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs text-[#BFC3C9]">
-                        No weak assessment topics flagged yet. Explore cheat sheets, glossary, and placement prep.
+                      <p className="text-xs text-[#747B86]">
+                        Explore cheat sheets, glossary, quizzes, or track your course projects.
                       </p>
                     )}
                   </div>
@@ -661,30 +682,66 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                       onClick={() => setTab('resources')}
                       className="neu-btn-secondary px-3 py-1.5 rounded-xl text-xs font-medium"
                     >
-                      Resources & Glossary
+                      Resources
                     </button>
                     <button
                       type="button"
-                      onClick={() => setTab('career')}
+                      onClick={() => setTab('projects')}
                       className="neu-btn-secondary px-3 py-1.5 rounded-xl text-xs font-medium"
                     >
-                      Career Hub
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTab('fees')}
-                      className="neu-btn-secondary px-3 py-1.5 rounded-xl text-xs font-medium"
-                    >
-                      My Fees
+                      My Projects
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* Interactive Hybrid Course Cards */}
+              {/* Earned Certificates (if any issued) */}
+              {simsOverview && simsOverview.certificates.length > 0 && (
+                <section className="space-y-3">
+                  <h2 className="font-display text-lg font-semibold text-[#142B50]">Earned Certificates</h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {simsOverview.certificates.map((cert) => (
+                      <div key={cert.id} className="neu-card rounded-2xl p-5 flex items-center justify-between gap-4">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 text-xs font-mono text-[#747B86]">
+                            <Award className="w-4 h-4 text-[#D6AD55] shrink-0" aria-hidden="true" />
+                            <span>{cert.certificate_code}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                cert.status === 'revoked' ? 'bg-red-100 text-red-900' : 'bg-emerald-100 text-emerald-900'
+                              }`}
+                            >
+                              {cert.status === 'revoked' ? 'Revoked' : 'Valid'}
+                            </span>
+                          </div>
+                          <p className="font-display text-base font-bold text-[#142B50] truncate">
+                            {cert.course_title_snapshot}
+                          </p>
+                          <p className="text-xs text-[#747B86]">
+                            Issued {formatDateShort(cert.issue_date)} · Grade: {cert.grade_remark}
+                          </p>
+                        </div>
+                        {cert.status !== 'revoked' && (
+                          <button
+                            type="button"
+                            disabled={busyCertCode === cert.certificate_code}
+                            onClick={() => handleDownloadCertificate(cert.certificate_code)}
+                            className="neu-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 disabled:opacity-50"
+                          >
+                            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                            {busyCertCode === cert.certificate_code ? 'Preparing...' : 'PDF'}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Assigned Courses */}
               <section className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
-                  <h2 className="font-display text-lg font-semibold text-white">Assigned Courses</h2>
+                  <h2 className="font-display text-lg font-semibold text-[#142B50]">Assigned Courses</h2>
                   <button
                     type="button"
                     onClick={() => setTab('courses')}
@@ -695,80 +752,110 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                 </div>
 
                 {dashboard.courses.length === 0 ? (
-                  <div className="neu-card-static rounded-2xl p-8 text-center text-sm text-[#BFC3C9]">
+                  <div className="neu-card-static rounded-2xl p-8 text-center text-sm text-[#747B86]">
                     No courses are currently assigned to your Student ID. Contact administration.
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    {dashboard.courses.map((c) => (
-                      <div
-                        key={c.id}
-                        className="neu-card rounded-2xl p-6 flex flex-col justify-between gap-5"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-3 mb-4">
-                            <div className="w-11 h-11 rounded-xl neu-inset flex items-center justify-center">
-                              <CourseIcon iconKey={c.icon_key} className="w-5 h-5 text-white" />
+                    {dashboard.courses.map((c) => {
+                      const simEnroll = simsOverview?.enrollments.find((e) => e.course_id === c.id);
+                      return (
+                        <div
+                          key={c.id}
+                          className="neu-card rounded-2xl p-6 flex flex-col justify-between gap-5"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-3 mb-4">
+                              <div className="w-11 h-11 rounded-xl neu-inset flex items-center justify-center">
+                                <CourseIcon iconKey={c.icon_key} className="w-5 h-5 text-[#142B50]" />
+                              </div>
+                              <span className="font-mono text-xs font-bold text-[#142B50] tabular-nums">{c.progress_pct}%</span>
                             </div>
-                            <span className="font-mono text-xs text-white tabular-nums">{c.progress_pct}%</span>
+                            <h3 className="font-display text-lg font-semibold text-[#142B50]">{c.title}</h3>
+                            <p className="mt-1.5 text-xs text-[#747B86] line-clamp-2 leading-relaxed">
+                              {c.short_description}
+                            </p>
+                            <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-mono">
+                              {c.estimated_duration && (
+                                <span className="text-[#142B50] bg-[#F1F2F6] px-2.5 py-1 rounded-lg">
+                                  {c.estimated_duration}
+                                </span>
+                              )}
+                              {(simEnroll?.batch_name || c.batch_name || simEnroll?.batch_instructor || simEnroll?.instructor_name) && (
+                                <span className="text-[#142B50] bg-[#F1F2F6] px-2.5 py-1 rounded-lg">
+                                  {simEnroll?.batch_name || c.batch_name
+                                    ? `Batch: ${simEnroll?.batch_name || c.batch_name}`
+                                    : 'Assigned Track'}
+                                  {simEnroll?.batch_instructor || simEnroll?.instructor_name
+                                    ? ` · Mentor: ${simEnroll.batch_instructor || simEnroll.instructor_name}`
+                                    : ''}
+                                </span>
+                              )}
+                              <span className="text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg capitalize">
+                                {c.enrollment_status || 'active'}
+                              </span>
+                            </div>
+                            {(c.course_start_date || c.expected_completion_date) && (
+                              <p className="mt-1.5 text-[11px] font-mono text-[#747B86]">
+                                {c.course_start_date ? `Start: ${formatDateShort(c.course_start_date)}` : ''}
+                                {c.course_start_date && c.expected_completion_date ? ' · ' : ''}
+                                {c.expected_completion_date ? `Target: ${formatDateShort(c.expected_completion_date)}` : ''}
+                              </p>
+                            )}
                           </div>
-                          <h3 className="font-display text-lg font-semibold text-white">{c.title}</h3>
-                          <p className="mt-1.5 text-xs text-[#BFC3C9] line-clamp-2 leading-relaxed">
-                            {c.short_description}
-                          </p>
-                        </div>
 
-                        <div className="space-y-3.5">
-                          <div className="w-full h-2 rounded-full neu-progress-track overflow-hidden">
-                            <div
-                              className="h-full rounded-full neu-progress-fill"
-                              style={{ width: `${c.progress_pct}%` }}
-                            />
-                          </div>
-                          <div className="flex items-center justify-between gap-3 text-xs">
-                            <span className="font-mono text-[#8E939B] tabular-nums">
-                              {c.completed_count} completed · {c.pending_count} pending
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveCourseId(c.id);
-                                setTab('courses');
-                              }}
-                              className="neu-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
-                            >
-                              Continue Learning
-                              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                            </button>
+                          <div className="space-y-3.5">
+                            <div className="w-full h-2 rounded-full neu-progress-track overflow-hidden">
+                              <div
+                                className="h-full rounded-full neu-progress-fill"
+                                style={{ width: `${c.progress_pct}%` }}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between gap-3 text-xs">
+                              <span className="font-mono text-[#747B86] tabular-nums">
+                                {c.completed_count} completed · {c.pending_count} pending
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveCourseId(c.id);
+                                  setTab('courses');
+                                }}
+                                className="neu-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
+                              >
+                                Continue Learning
+                                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>
 
-              {/* Recent Learning Activity (Liquid Glass Panel) */}
+              {/* Recent Learning Activity */}
               <section className="space-y-3">
-                <h2 className="font-display text-lg font-semibold text-white">Recent Learning Activity</h2>
-                <div className="liquid-glass rounded-2xl divide-y divide-white/10 overflow-hidden">
+                <h2 className="font-display text-lg font-semibold text-[#142B50]">Recent Learning Activity</h2>
+                <div className="neu-card-static rounded-2xl divide-y divide-[#DDE1EA] overflow-hidden">
                   {dashboard.recentActivity.length === 0 ? (
-                    <p className="p-6 text-xs text-[#8E939B]">
+                    <p className="p-6 text-xs text-[#747B86]">
                       Complete lessons or quizzes to see your learning history here.
                     </p>
                   ) : (
                     dashboard.recentActivity.map((act, idx) => (
                       <div key={idx} className="px-5 py-3.5 flex items-center justify-between gap-4 text-xs">
                         <div>
-                          <p className="text-white font-medium">{act.lesson_title}</p>
-                          <p className="text-[#BFC3C9] mt-0.5">{act.course_title}</p>
+                          <p className="text-[#142B50] font-semibold">{act.lesson_title}</p>
+                          <p className="text-[#747B86] mt-0.5">{act.course_title}</p>
                         </div>
-                        <div className="text-right font-mono text-[#BFC3C9] tabular-nums">
-                          <p className="text-white">
+                        <div className="text-right font-mono text-[#747B86] tabular-nums">
+                          <p className="text-[#142B50] font-semibold">
                             {act.completed ? 'Completed' : 'Saved'}
                             {act.quiz_score !== null ? ` · ${act.quiz_score}%` : ''}
                           </p>
-                          <p className="mt-0.5 text-[#8E939B]">{formatDateShort(act.updated_at)}</p>
+                          <p className="mt-0.5">{formatDateShort(act.updated_at)}</p>
                         </div>
                       </div>
                     ))
@@ -776,6 +863,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                 </div>
               </section>
             </div>
+          ) : tab === 'idcard' ? (
+            <MyIdCardView onNotify={onNotify} />
           ) : tab === 'courses' ? (
             activeCourseId ? (
               <CourseLearningView
@@ -798,9 +887,9 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
             ) : (
               <div className="space-y-6 bx-panel-enter">
                 <div>
-                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">My Assigned Courses</h1>
-                  <p className="text-sm text-[#BFC3C9] mt-1">
-                    Access your enrolled BALIXA STUDIO tracks, interactive lessons, quizzes, and assignments.
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#142B50]">My Assigned Courses</h1>
+                  <p className="text-sm text-[#747B86] mt-1">
+                    Access your enrolled Bright Future Computer Training Centre tracks, interactive lessons, quizzes, and assignments.
                   </p>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -812,14 +901,36 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                       <div>
                         <div className="flex items-center justify-between gap-3 mb-4">
                           <div className="w-11 h-11 rounded-xl neu-inset flex items-center justify-center">
-                            <CourseIcon iconKey={c.icon_key} className="w-5 h-5 text-white" />
+                            <CourseIcon iconKey={c.icon_key} className="w-5 h-5 text-[#142B50]" />
                           </div>
-                          <span className="font-mono text-xs text-[#F5F5F5] tabular-nums">
+                          <span className="font-mono text-xs text-[#142B50] font-semibold tabular-nums">
                             {c.completed_count}/{c.lesson_count} lessons · {c.progress_pct}%
                           </span>
                         </div>
-                        <h2 className="font-display text-xl font-semibold text-white">{c.title}</h2>
-                        <p className="mt-2 text-sm text-[#BFC3C9] leading-relaxed">{c.full_description}</p>
+                        <h2 className="font-display text-xl font-semibold text-[#142B50]">{c.title}</h2>
+                        <p className="mt-2 text-sm text-[#747B86] leading-relaxed">{c.full_description}</p>
+                        <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-mono">
+                          {c.estimated_duration && (
+                            <span className="text-[#142B50] bg-[#F1F2F6] px-2.5 py-1 rounded-lg">
+                              {c.estimated_duration}
+                            </span>
+                          )}
+                          {c.batch_name && (
+                            <span className="text-[#142B50] bg-[#F1F2F6] px-2.5 py-1 rounded-lg">
+                              Batch: {c.batch_name}
+                            </span>
+                          )}
+                          <span className="text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg capitalize">
+                            {c.enrollment_status || 'active'}
+                          </span>
+                        </div>
+                        {(c.course_start_date || c.expected_completion_date) && (
+                          <p className="mt-1.5 text-[11px] font-mono text-[#747B86]">
+                            {c.course_start_date ? `Start: ${formatDateShort(c.course_start_date)}` : ''}
+                            {c.course_start_date && c.expected_completion_date ? ' · ' : ''}
+                            {c.expected_completion_date ? `Target: ${formatDateShort(c.expected_completion_date)}` : ''}
+                          </p>
+                        )}
                       </div>
                       <div className="space-y-3">
                         <div className="w-full h-2 rounded-full neu-progress-track overflow-hidden">
@@ -850,21 +961,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
             />
           ) : tab === 'resources' ? (
             <ResourceCenterView courses={dashboard.courses} onNotify={onNotify} />
-          ) : tab === 'planner' ? (
-            <StudyPlannerView
-              courses={dashboard.courses}
-              weakTopics={dashboard.summary.weakTopics || []}
-              bookmarkedNotesCount={dashboard.summary.bookmarkedNotesCount || 0}
-              pendingAssessments={dashboard.summary.pendingAssessments || 0}
-              nextRecommendedLesson={dashboard.summary.nextRecommendedLesson || null}
-              onOpenCourse={(cid) => {
-                setActiveCourseId(cid);
-                setTab('courses');
-              }}
-              onNotify={onNotify}
-            />
-          ) : tab === 'career' ? (
-            <CareerHubView onNotify={onNotify} />
           ) : tab === 'projects' ? (
             <MyProjectsView
               courses={dashboard.courses}
@@ -872,15 +968,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
               onClearInitialBrief={() => setPendingProjectBrief(null)}
               onNotify={onNotify}
             />
-          ) : tab === 'fees' ? (
-            <MyFeesView onNotify={onNotify} />
           ) : tab === 'notifications' ? (
             <div className="space-y-6 bx-panel-enter">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h1 className="font-display text-2xl font-bold text-white">Notifications</h1>
-                  <p className="text-sm text-[#BFC3C9] mt-1">
-                    Course assignments, payment verifications, project feedback, and validity reminders.
+                  <h1 className="font-display text-2xl font-bold text-[#142B50]">Notifications</h1>
+                  <p className="text-sm text-[#747B86] mt-1">
+                    Course assignments, project feedback, and validity reminders.
                   </p>
                 </div>
                 {unreadCount > 0 && (
@@ -894,34 +988,34 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                 )}
               </div>
 
-              <div className="liquid-glass rounded-2xl divide-y divide-white/10 overflow-hidden">
+              <div className="neu-card-static rounded-2xl divide-y divide-[#DDE1EA] overflow-hidden">
                 {notifications.length === 0 ? (
-                  <p className="p-8 text-center text-xs text-[#8E939B]">No notifications yet.</p>
+                  <p className="p-8 text-center text-xs text-[#747B86]">No notifications yet.</p>
                 ) : (
                   notifications.map((n) => (
                     <button
                       key={n.id}
                       type="button"
                       onClick={() => handleMarkNotificationRead(n)}
-                      className={`w-full text-left px-6 py-4 flex items-start justify-between gap-4 hover:bg-white/[0.05] transition-colors ${
-                        n.is_read === 0 ? 'bg-white/[0.04]' : ''
+                      className={`w-full text-left px-6 py-4 flex items-start justify-between gap-4 hover:bg-[#F6F5F1] transition-colors ${
+                        n.is_read === 0 ? 'bg-[#142B50]/[0.04]' : ''
                       }`}
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {n.badge_label && (
-                            <span className="px-2 py-0.5 rounded bg-white text-black font-mono text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded bg-[#142B50] text-white font-mono text-[10px] font-bold">
                               {n.badge_label}
                             </span>
                           )}
-                          <p className="text-sm font-semibold text-white">
+                          <p className="text-sm font-semibold text-[#142B50]">
                             {n.is_read === 0 ? '• ' : ''}
                             {n.title}
                           </p>
                         </div>
-                        <p className="text-xs text-[#BFC3C9]">{n.message}</p>
+                        <p className="text-xs text-[#747B86]">{n.message}</p>
                       </div>
-                      <span className="text-[11px] font-mono text-[#8E939B] shrink-0 tabular-nums">
+                      <span className="text-[11px] font-mono text-[#747B86] shrink-0 tabular-nums">
                         {formatDateShort(n.created_at)}
                       </span>
                     </button>
@@ -932,29 +1026,29 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
           ) : (
             <div className="max-w-2xl space-y-6 bx-panel-enter">
               <div>
-                <h1 className="font-display text-2xl font-bold text-white">Profile & Security Settings</h1>
-                <p className="text-sm text-[#BFC3C9] mt-1">
+                <h1 className="font-display text-2xl font-bold text-[#142B50]">Profile & Security Settings</h1>
+                <p className="text-sm text-[#747B86] mt-1">
                   Manage your display profile, view account validity, and update your password.
                 </p>
               </div>
 
-              <div className="liquid-glass rounded-2xl p-6 space-y-3 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-white">
+              <div className="neu-card-static rounded-2xl p-6 space-y-3 text-xs">
+                <div className="flex items-center gap-2 font-semibold text-[#142B50]">
                   <User className="w-4 h-4" aria-hidden="true" />
                   Account Status & Validity
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                   <div className="neu-inset rounded-xl p-3">
-                    <p className="text-[#8E939B]">Student ID</p>
-                    <p className="font-mono text-white mt-0.5">{dashboard.profile.student_id}</p>
+                    <p className="text-[#747B86]">Student ID</p>
+                    <p className="font-mono font-bold text-[#142B50] mt-0.5">{dashboard.profile.student_id}</p>
                   </div>
                   <div className="neu-inset rounded-xl p-3">
-                    <p className="text-[#8E939B]">Valid From</p>
-                    <p className="font-mono text-white mt-0.5">{formatDateShort(dashboard.profile.valid_from)}</p>
+                    <p className="text-[#747B86]">Valid From</p>
+                    <p className="font-mono font-semibold text-[#142B50] mt-0.5">{formatDateShort(dashboard.profile.valid_from)}</p>
                   </div>
                   <div className="neu-inset rounded-xl p-3">
-                    <p className="text-[#8E939B]">Expiry Date</p>
-                    <p className="font-mono text-white mt-0.5">
+                    <p className="text-[#747B86]">Expiry Date</p>
+                    <p className="font-mono font-semibold text-[#142B50] mt-0.5">
                       {formatDateShort(dashboard.profile.valid_until)} ({dashboard.profile.days_remaining}d)
                     </p>
                   </div>
@@ -962,9 +1056,9 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
               </div>
 
               <form onSubmit={handleSaveProfile} className="neu-card-static rounded-2xl p-6 space-y-4">
-                <h2 className="font-display text-base font-semibold text-white">Profile Information</h2>
+                <h2 className="font-display text-base font-semibold text-[#142B50]">Profile Information</h2>
                 <div>
-                  <label htmlFor="prof-name" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                  <label htmlFor="prof-name" className="block text-xs font-medium text-[#252A32] mb-1.5">
                     Full Name
                   </label>
                   <input
@@ -978,7 +1072,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label htmlFor="prof-email" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                    <label htmlFor="prof-email" className="block text-xs font-medium text-[#252A32] mb-1.5">
                       Email
                     </label>
                     <input
@@ -990,7 +1084,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                     />
                   </div>
                   <div>
-                    <label htmlFor="prof-phone" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                    <label htmlFor="prof-phone" className="block text-xs font-medium text-[#252A32] mb-1.5">
                       Phone
                     </label>
                     <input
@@ -1014,9 +1108,9 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
               </form>
 
               <form onSubmit={handleChangePassword} className="neu-card-static rounded-2xl p-6 space-y-4">
-                <h2 className="font-display text-base font-semibold text-white">Change Password</h2>
+                <h2 className="font-display text-base font-semibold text-[#142B50]">Change Password</h2>
                 <div>
-                  <label htmlFor="prof-curr-pw" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                  <label htmlFor="prof-curr-pw" className="block text-xs font-medium text-[#252A32] mb-1.5">
                     Current Password
                   </label>
                   <input
@@ -1029,7 +1123,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                   />
                 </div>
                 <div>
-                  <label htmlFor="prof-new-pw" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                  <label htmlFor="prof-new-pw" className="block text-xs font-medium text-[#252A32] mb-1.5">
                     New Password (min 8 characters)
                   </label>
                   <input
@@ -1058,10 +1152,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
         </main>
       </div>
 
-      {/* Compact Liquid-Glass Mobile Bottom Dock (aggregate fixed chrome <= 116px) */}
+      {/* Compact Mobile Bottom Dock */}
       <nav
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-2 inset-x-3 z-30 h-14 rounded-2xl liquid-glass-floating grid grid-cols-5 items-center px-1"
+        className="lg:hidden fixed bottom-2 inset-x-3 z-30 h-14 rounded-2xl liquid-glass-floating grid grid-cols-5 items-center px-1 no-print"
       >
         {mobileDockItems.map((item) => {
           const Icon = item.icon;
@@ -1076,7 +1170,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onLogout, onNotify
                 if (item.id !== 'courses') setActiveCourseId(null);
               }}
               className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-medium transition-all ${
-                active ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9]'
+                active ? 'neu-btn-primary font-semibold' : 'text-[#747B86]'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />

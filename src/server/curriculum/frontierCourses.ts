@@ -1,7 +1,7 @@
 import type { CourseCurriculumBundle } from './types';
 
 const DISCLAIMER =
-  'Educational guidance only. Outcomes depend on individual practice, portfolio quality, and market conditions; BALIXA STUDIO does not guarantee employment or specific salary figures.';
+  'Educational guidance only. Outcomes depend on individual practice, portfolio quality, and market conditions; Bright Future Computer Training Centre does not guarantee employment or specific salary figures.';
 
 export const FRONTIER_COURSES: CourseCurriculumBundle[] = [
   // =====================================================================
@@ -474,7 +474,7 @@ export const FRONTIER_COURSES: CourseCurriculumBundle[] = [
                 'Check magic bytes (%PDF-, PNG header, JPEG FFD8FF).',
                 'Verify resolvedPath.startsWith(baseDir + path.sep).',
               ],
-              realWorldExample: 'BALIXA STUDIO private storage vault isolating student project archives outside static web routes.',
+              realWorldExample: 'Bright Future private storage vault isolating student project archives outside static web routes.',
               commonMistakes: ['Putting `allow-same-origin` AND `allow-scripts` together on untrusted preview iframes!'],
               tipsAndShortcuts: ['Block `.svg` uploads in user avatars/attachments unless sanitized because SVG can execute `<script>`!'],
               summaryPoints: ['Validate content bytes, not filenames.', 'Verify ownership on every request.'],

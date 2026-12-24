@@ -740,12 +740,39 @@ export function getDb(): Database.Database {
   ensureColumn(db, 'courses', 'tools_and_technologies_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'courses', 'public_sections_json', "TEXT NOT NULL DEFAULT '{}'");
 
-  // Extended Student Profile & Archive metadata (non-destructive)
+  // Extended Student Profile, Admission & Course Enrollment metadata (non-destructive)
   ensureColumn(db, 'students', 'address', 'TEXT');
   ensureColumn(db, 'students', 'enrollment_date', 'TEXT');
   ensureColumn(db, 'students', 'notes', 'TEXT');
   ensureColumn(db, 'students', 'archived_at', 'TEXT');
   ensureColumn(db, 'students', 'archived_by', 'TEXT');
+  ensureColumn(db, 'students', 'admission_number', 'TEXT');
+  ensureColumn(db, 'students', 'father_name', 'TEXT');
+  ensureColumn(db, 'students', 'mother_name', 'TEXT');
+  ensureColumn(db, 'students', 'date_of_birth', 'TEXT');
+  ensureColumn(db, 'students', 'gender', 'TEXT');
+  ensureColumn(db, 'students', 'photo_path', 'TEXT');
+  ensureColumn(db, 'students', 'alt_phone', 'TEXT');
+  ensureColumn(db, 'students', 'city', 'TEXT');
+  ensureColumn(db, 'students', 'state', 'TEXT');
+  ensureColumn(db, 'students', 'pin_code', 'TEXT');
+  ensureColumn(db, 'students', 'qualification', 'TEXT');
+  ensureColumn(db, 'students', 'school_college', 'TEXT');
+  ensureColumn(db, 'students', 'passing_year', 'TEXT');
+  ensureColumn(db, 'students', 'previous_marks', 'TEXT');
+  ensureColumn(db, 'students', 'branch_id', 'INTEGER');
+  ensureColumn(db, 'students', 'emergency_contact', 'TEXT');
+
+  ensureColumn(db, 'enrollments', 'batch_id', 'INTEGER');
+  ensureColumn(db, 'enrollments', 'instructor_name', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'enrollments', 'course_start_date', 'TEXT');
+  ensureColumn(db, 'enrollments', 'expected_completion_date', 'TEXT');
+  ensureColumn(db, 'enrollments', 'completion_status', "TEXT NOT NULL DEFAULT 'in_progress'");
+  ensureColumn(db, 'enrollments', 'completed_at', 'TEXT');
+  ensureColumn(db, 'enrollments', 'certificate_eligible', 'INTEGER NOT NULL DEFAULT 0');
+
+  ensureColumn(db, 'courses', 'default_fee_inr', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'admins', 'status', "TEXT NOT NULL DEFAULT 'active'");
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS student_import_batches (
@@ -778,8 +805,210 @@ export function getDb(): Database.Database {
       deleted_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS additional_courses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      short_description TEXT NOT NULL DEFAULT '',
+      duration_text TEXT NOT NULL DEFAULT '3 months',
+      eligibility TEXT NOT NULL DEFAULT '',
+      syllabus_highlights_json TEXT NOT NULL DEFAULT '[]',
+      fee_info TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 1,
+      is_published INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS branches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      city TEXT NOT NULL DEFAULT '',
+      address TEXT NOT NULL DEFAULT '',
+      contact_phone TEXT NOT NULL DEFAULT '',
+      courses_summary TEXT NOT NULL DEFAULT '',
+      timings TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+      is_public INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS batches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+      branch_id INTEGER REFERENCES branches(id) ON DELETE SET NULL,
+      batch_code TEXT NOT NULL UNIQUE,
+      batch_name TEXT NOT NULL,
+      instructor_name TEXT NOT NULL DEFAULT '',
+      schedule_text TEXT NOT NULL DEFAULT '',
+      start_date TEXT NOT NULL DEFAULT '',
+      end_date TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'archived')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS batch_students (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      batch_id INTEGER NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+      assigned_at TEXT NOT NULL,
+      UNIQUE(batch_id, student_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS student_attendance (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+      batch_id INTEGER REFERENCES batches(id) ON DELETE SET NULL,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      attendance_date TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('present', 'absent', 'late', 'excused')),
+      remarks TEXT,
+      marked_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(course_id, student_id, attendance_date)
+    );
+
+    CREATE TABLE IF NOT EXISTS student_id_cards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      card_number TEXT NOT NULL UNIQUE,
+      verification_token TEXT NOT NULL UNIQUE,
+      template_key TEXT NOT NULL DEFAULT 'royal_gold' CHECK (template_key IN ('royal_gold', 'white_navy', 'minimal_premium')),
+      orientation TEXT NOT NULL DEFAULT 'horizontal' CHECK (orientation IN ('horizontal', 'vertical')),
+      issue_date TEXT NOT NULL,
+      valid_until TEXT NOT NULL,
+      primary_course_title TEXT NOT NULL DEFAULT '',
+      batch_name TEXT NOT NULL DEFAULT '',
+      admission_number TEXT NOT NULL DEFAULT '',
+      emergency_contact TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'valid' CHECK (status IN ('valid', 'revoked', 'reissued')),
+      revoked_reason TEXT,
+      generated_by TEXT NOT NULL,
+      revoked_by TEXT,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS student_id_card_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      card_id INTEGER NOT NULL REFERENCES student_id_cards(id) ON DELETE CASCADE,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      action TEXT NOT NULL,
+      actor TEXT NOT NULL,
+      details_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS certificates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      certificate_code TEXT NOT NULL UNIQUE,
+      verification_token TEXT NOT NULL UNIQUE,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE RESTRICT,
+      student_name_snapshot TEXT NOT NULL,
+      student_code_snapshot TEXT NOT NULL,
+      course_title_snapshot TEXT NOT NULL,
+      issue_date TEXT NOT NULL,
+      grade_remark TEXT NOT NULL DEFAULT 'Completed',
+      status TEXT NOT NULL DEFAULT 'valid' CHECK (status IN ('valid', 'revoked')),
+      revoked_reason TEXT,
+      issued_by TEXT NOT NULL,
+      revoked_by TEXT,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS admission_enquiries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_name TEXT NOT NULL,
+      mobile TEXT NOT NULL,
+      email TEXT,
+      interested_course TEXT NOT NULL,
+      preferred_branch TEXT NOT NULL DEFAULT '',
+      preferred_batch TEXT NOT NULL DEFAULT '',
+      qualification TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'New' CHECK (status IN ('New', 'Contacted', 'Interested', 'Follow-up Required', 'Admitted', 'Not Interested')),
+      assigned_to TEXT NOT NULL DEFAULT '',
+      follow_up_notes TEXT NOT NULL DEFAULT '',
+      is_duplicate INTEGER NOT NULL DEFAULT 0,
+      converted_student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS admission_enquiry_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      enquiry_id INTEGER NOT NULL REFERENCES admission_enquiries(id) ON DELETE CASCADE,
+      status TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      actor TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS franchise_inquiries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      applicant_name TEXT NOT NULL,
+      organization_name TEXT NOT NULL DEFAULT '',
+      mobile TEXT NOT NULL,
+      email TEXT,
+      city TEXT NOT NULL DEFAULT '',
+      state TEXT NOT NULL DEFAULT '',
+      experience TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'New' CHECK (status IN ('New', 'Contacted', 'Under Review', 'Approved', 'Closed')),
+      admin_notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS gallery_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Institute',
+      caption TEXT NOT NULL DEFAULT '',
+      storage_path TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      is_published INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS online_payment_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      provider TEXT NOT NULL DEFAULT 'razorpay',
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      fee_account_id INTEGER REFERENCES fee_accounts(id) ON DELETE SET NULL,
+      order_id TEXT NOT NULL UNIQUE,
+      payment_id TEXT,
+      signature_verified INTEGER NOT NULL DEFAULT 0,
+      amount_paise INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'INR',
+      status TEXT NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'paid', 'failed', 'webhook_verified')),
+      raw_payload_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_student_imports_created ON student_import_batches(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_retained_fin_code ON retained_financial_records(student_code, deleted_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_batches_course ON batches(course_id, status);
+    CREATE INDEX IF NOT EXISTS idx_attendance_course_date ON student_attendance(course_id, attendance_date);
+    CREATE INDEX IF NOT EXISTS idx_attendance_student ON student_attendance(student_id, attendance_date DESC);
+    CREATE INDEX IF NOT EXISTS idx_id_cards_student ON student_id_cards(student_id, status);
+    CREATE INDEX IF NOT EXISTS idx_id_cards_token ON student_id_cards(verification_token);
+    CREATE INDEX IF NOT EXISTS idx_certs_code ON certificates(certificate_code);
+    CREATE INDEX IF NOT EXISTS idx_certs_student ON certificates(student_id, course_id);
+    CREATE INDEX IF NOT EXISTS idx_enquiries_status ON admission_enquiries(status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_enquiries_mobile ON admission_enquiries(mobile);
+    CREATE INDEX IF NOT EXISTS idx_gallery_pub ON gallery_items(is_published, sort_order);
   `);
 
   const now = new Date().toISOString();
@@ -789,6 +1018,50 @@ export function getDb(): Database.Database {
   insertConfig.run('max_upload_mb', '25', now);
   insertConfig.run('max_video_upload_mb', '50', now);
   insertConfig.run('content_revision', '1', now);
+  insertConfig.run('student_id_prefix', 'BF', now);
+
+  // Cleanly re-label legacy default UPI payee if never customized by user
+  db.prepare(
+    "UPDATE system_config SET value = ?, updated_at = ? WHERE key = 'upi_payee_name' AND value = 'BALIXA STUDIO'"
+  ).run(DEFAULT_UPI_PAYEE, now);
+
+  const defaultSiteConfig = JSON.stringify({
+    institute_name: 'Bright Future Computer Training Centre',
+    tagline: 'Practical Computer Education & Career-Oriented Training',
+    contact_phone: '9992369151',
+    student_id_prefix: 'BF',
+    about_intro:
+      'Bright Future Computer Training Centre provides structured, hands-on computer education across core software engineering, web technologies, artificial intelligence, cyber security, digital media, and foundational office skills.',
+    vision:
+      'To build confident, self-reliant learners equipped with practical digital and technical proficiency for real-world responsibilities.',
+    mission:
+      'Deliver disciplined classroom and guided lab instruction combining clear conceptual notes, interactive practice, real projects, and fair assessments.',
+    teaching_methodology:
+      'Every topic moves from concept clarity and bilingual-friendly classroom notebooks to guided practical labs, assignments, assessments, and mentor-reviewed student projects.',
+    infrastructure:
+      'Structured computer training labs, projector-assisted concept briefings, downloadable offline A4 study notes, and centralized online student LMS access.',
+    training_approach:
+      'Learn step by step from fundamentals to project execution with individual progress tracking, batch mentoring, and transparent attendance records.',
+    faculty: [],
+    achievements: [],
+    franchise_enabled: false,
+    franchise_intro:
+      'Organizations and educators interested in partnering with Bright Future Computer Training Centre may submit an authorized franchise inquiry below.',
+    franchise_benefits: [
+      'Structured 8-track technology curriculum plus diploma courses (CCA, DCA, Tally with GST, ADCA, ADITSM)',
+      'Centralized LMS, digital Student ID cards, examination system, and verified certificate management',
+      'Standardized practical labs, A4 study notebooks, and academic operations guidance',
+    ],
+    franchise_requirements: [
+      'Dedicated classroom and computer laboratory space',
+      'Qualified teaching faculty and student support coordinator',
+      'Commitment to Bright Future Computer Training Centre academic quality standards',
+    ],
+    stats_display_note: 'All institute metrics below reflect verified database records or admin-approved summaries.',
+    razorpay_enabled: false,
+    razorpay_key_id: '',
+  });
+  insertConfig.run('institute_site_config', defaultSiteConfig, now);
 
   dbInstance = db;
   return db;

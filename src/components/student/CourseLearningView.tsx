@@ -395,7 +395,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
 
   if (error || !data) {
     return (
-      <div className="rounded-2xl border border-red-400/35 bg-red-500/10 p-6 text-sm text-red-200 space-y-4">
+      <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-900 space-y-4">
         <p>{error || 'Course unavailable.'}</p>
         <button type="button" onClick={onBack} className="neu-btn-secondary px-4 py-2 rounded-xl text-xs">
           Back to Courses
@@ -415,8 +415,8 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
 
   return (
     <div className="space-y-6 bx-panel-enter">
-      {/* Liquid-Glass Course Header */}
-      <div className="liquid-glass rounded-3xl p-6 space-y-5">
+      {/* Course Header */}
+      <div className="neu-card-static rounded-3xl p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-2">
             <button
@@ -427,15 +427,15 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               Back to My Courses
             </button>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">{data.course.title}</h1>
-            <p className="text-sm text-[#BFC3C9] max-w-3xl">{data.course.full_description}</p>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#142B50]">{data.course.title}</h1>
+            <p className="text-sm text-[#747B86] max-w-3xl">{data.course.full_description}</p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
             <div className="neu-inset rounded-2xl px-4 py-3">
-              <div className="flex items-center justify-between gap-6 text-xs text-[#BFC3C9] mb-1.5">
+              <div className="flex items-center justify-between gap-6 text-xs text-[#747B86] mb-1.5">
                 <span>Course Progress</span>
-                <span className="font-mono text-white tabular-nums">
+                <span className="font-mono text-[#142B50] font-semibold tabular-nums">
                   {completedCount}/{totalCount} ({progressPct}%)
                 </span>
               </div>
@@ -468,7 +468,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                 aria-selected={active}
                 onClick={() => setWorkspaceTab(t.id)}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs transition-all whitespace-nowrap ${
-                  active ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+                  active ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -484,25 +484,25 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-8 space-y-6">
             <div className="neu-card-static rounded-3xl p-6 space-y-4">
-              <h2 className="font-display text-xl font-bold text-white">Course Introduction</h2>
-              <p className="text-sm text-[#F5F5F5] leading-relaxed">
+              <h2 className="font-display text-xl font-bold text-[#142B50]">Course Introduction</h2>
+              <p className="text-sm text-[#252A32] leading-relaxed">
                 {data.course.intro_markdown || data.course.full_description}
               </p>
               {data.course.syllabus_summary && (
                 <div className="neu-inset rounded-2xl p-4">
-                  <p className="text-xs font-mono text-[#BFC3C9] mb-1">COMPLETE SYLLABUS PATH</p>
-                  <p className="text-xs sm:text-sm text-white leading-relaxed">{data.course.syllabus_summary}</p>
+                  <p className="text-xs font-mono text-[#747B86] mb-1">COMPLETE SYLLABUS PATH</p>
+                  <p className="text-xs sm:text-sm text-[#142B50] font-medium leading-relaxed">{data.course.syllabus_summary}</p>
                 </div>
               )}
             </div>
 
             {data.course.learning_objectives && data.course.learning_objectives.length > 0 && (
               <div className="neu-card-static rounded-3xl p-6 space-y-3">
-                <h3 className="font-display text-lg font-semibold text-white">What You Will Master</h3>
+                <h3 className="font-display text-lg font-semibold text-[#142B50]">What You Will Master</h3>
                 <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {data.course.learning_objectives.map((obj, idx) => (
-                    <li key={idx} className="neu-inset rounded-xl p-3.5 text-xs text-[#F5F5F5] flex items-start gap-2.5">
-                      <CheckCircle2 className="w-4 h-4 text-white shrink-0 mt-0.5" aria-hidden="true" />
+                    <li key={idx} className="neu-inset rounded-xl p-3.5 text-xs text-[#252A32] flex items-start gap-2.5">
+                      <CheckCircle2 className="w-4 h-4 text-[#142B50] shrink-0 mt-0.5" aria-hidden="true" />
                       <span>{obj}</span>
                     </li>
                   ))}
@@ -511,15 +511,15 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
             )}
 
             <div className="neu-card-static rounded-3xl p-6 space-y-3">
-              <h3 className="font-display text-lg font-semibold text-white">Module Map ({data.modules.length} Modules)</h3>
+              <h3 className="font-display text-lg font-semibold text-[#142B50]">Module Map ({data.modules.length} Modules)</h3>
               <div className="space-y-3">
                 {data.modules.map((m) => (
                   <div key={m.id} className="neu-inset rounded-2xl p-4 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-white">{m.title}</p>
-                      <span className="font-mono text-[11px] text-[#BFC3C9]">{m.lessons.length} lessons</span>
+                      <p className="text-sm font-semibold text-[#142B50]">{m.title}</p>
+                      <span className="font-mono text-[11px] text-[#747B86]">{m.lessons.length} lessons</span>
                     </div>
-                    <p className="text-xs text-[#8E939B]">{m.description}</p>
+                    <p className="text-xs text-[#747B86]">{m.description}</p>
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {m.lessons.map((l) => (
                         <button
@@ -544,9 +544,9 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
 
           <div className="lg:col-span-4 space-y-5">
             {data.course.prerequisites && data.course.prerequisites.length > 0 && (
-              <div className="liquid-glass rounded-3xl p-5 space-y-3">
-                <h3 className="text-xs font-mono tracking-[0.16em] text-[#BFC3C9]">PREREQUISITES</h3>
-                <ul className="space-y-2 text-xs text-[#F5F5F5] list-disc pl-4">
+              <div className="neu-card-static rounded-3xl p-5 space-y-3">
+                <h3 className="text-xs font-mono tracking-[0.16em] text-[#747B86]">PREREQUISITES</h3>
+                <ul className="space-y-2 text-xs text-[#252A32] list-disc pl-4">
                   {data.course.prerequisites.map((pre, i) => (
                     <li key={i}>{pre}</li>
                   ))}
@@ -555,17 +555,17 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
             )}
 
             {data.course.career_outlook && data.course.career_outlook.roles?.length > 0 && (
-              <div className="liquid-glass rounded-3xl p-5 space-y-3">
-                <h3 className="text-xs font-mono tracking-[0.16em] text-[#BFC3C9]">CAREER OUTLOOK</h3>
+              <div className="neu-card-static rounded-3xl p-5 space-y-3">
+                <h3 className="text-xs font-mono tracking-[0.16em] text-[#747B86]">CAREER OUTLOOK</h3>
                 <div className="flex flex-wrap gap-1.5">
                   {data.course.career_outlook.roles.map((role, i) => (
-                    <span key={i} className="neu-inset px-2.5 py-1 rounded-lg text-xs text-white">
+                    <span key={i} className="neu-inset px-2.5 py-1 rounded-lg text-xs text-[#142B50] font-medium">
                       {role}
                     </span>
                   ))}
                 </div>
-                <p className="text-xs text-[#BFC3C9] leading-relaxed">{data.course.career_outlook.skills_summary}</p>
-                <p className="text-[11px] text-[#8E939B] italic border-t border-white/10 pt-2">
+                <p className="text-xs text-[#747B86] leading-relaxed">{data.course.career_outlook.skills_summary}</p>
+                <p className="text-[11px] text-[#747B86] italic border-t border-[#DDE1EA] pt-2">
                   {data.course.career_outlook.disclaimer}
                 </p>
               </div>
@@ -577,17 +577,17 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
       {/* TAB 2: INTERACTIVE ROADMAP */}
       {workspaceTab === 'roadmap' && (
         <div className="space-y-4">
-          <div className="liquid-glass rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <p className="text-[#F5F5F5]">
+          <div className="neu-card-static rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <p className="text-[#252A32]">
               Follow each stage sequentially from Beginner to Career-Ready. Durations shown are self-paced estimates, not fixed guarantees.
             </p>
-            <span className="font-mono text-white shrink-0">
+            <span className="font-mono font-semibold text-[#142B50] shrink-0">
               {data.roadmapStages.filter((s) => s.completed).length} / {data.roadmapStages.length} Completed
             </span>
           </div>
 
           {data.roadmapStages.length === 0 ? (
-            <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#BFC3C9]">
+            <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#747B86]">
               No roadmap stages configured for this course yet.
             </div>
           ) : (
@@ -596,22 +596,22 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                 <div
                   key={stage.id}
                   className={`neu-card-static rounded-3xl p-5 sm:p-6 space-y-4 border ${
-                    stage.completed ? 'border-white/30' : 'border-white/10'
+                    stage.completed ? 'border-emerald-300' : 'border-[#DDE1EA]'
                   }`}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-                        <span className="px-2.5 py-0.5 rounded bg-white text-black font-bold">
+                        <span className="px-2.5 py-0.5 rounded bg-[#142B50] text-white font-bold">
                           STAGE {idx + 1} · {stage.stage_key.replace('_', ' ')}
                         </span>
-                        <span className="text-[#BFC3C9]">Est. ~{stage.estimated_hours} hrs (self-paced)</span>
+                        <span className="text-[#747B86]">Est. ~{stage.estimated_hours} hrs (self-paced)</span>
                         {stage.min_assessment_score > 0 && (
-                          <span className="text-[#BFC3C9]">· Min Quiz Gate: {stage.min_assessment_score}%</span>
+                          <span className="text-[#747B86]">· Min Quiz Gate: {stage.min_assessment_score}%</span>
                         )}
                       </div>
-                      <h3 className="font-display text-lg font-bold text-white">{stage.title}</h3>
-                      <p className="text-xs sm:text-sm text-[#BFC3C9]">{stage.description}</p>
+                      <h3 className="font-display text-lg font-bold text-[#142B50]">{stage.title}</h3>
+                      <p className="text-xs sm:text-sm text-[#747B86]">{stage.description}</p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -622,8 +622,8 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                           stage.completed
                             ? 'neu-btn-primary'
                             : stage.eligible
-                              ? 'neu-btn-secondary border-white/35 text-white'
-                              : 'neu-inset text-[#8E939B]'
+                              ? 'neu-btn-secondary border-[#142B50]/40 text-[#142B50]'
+                              : 'neu-inset text-[#747B86]'
                         }`}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -644,8 +644,8 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                   </div>
 
                   {!stage.completed && stage.missing_requirements && stage.missing_requirements.length > 0 && (
-                    <div className="neu-inset rounded-xl px-4 py-2.5 flex items-start gap-2 text-xs text-amber-200/90 border border-amber-300/20">
-                      <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="rounded-xl px-4 py-2.5 flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200">
+                      <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
                       <div>
                         <span className="font-semibold">Stage Gate: </span>
                         {stage.missing_requirements.join(' · ')}
@@ -655,30 +655,30 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                     <div className="neu-inset rounded-2xl p-3.5 space-y-1.5">
-                      <p className="font-mono text-[11px] text-[#BFC3C9]">TOPICS</p>
-                      <ul className="space-y-1 text-[#F5F5F5] list-disc pl-4">
+                      <p className="font-mono text-[11px] text-[#747B86]">TOPICS</p>
+                      <ul className="space-y-1 text-[#252A32] list-disc pl-4">
                         {stage.topics.map((t, i) => (
                           <li key={i}>{t}</li>
                         ))}
                       </ul>
                     </div>
                     <div className="neu-inset rounded-2xl p-3.5 space-y-1.5">
-                      <p className="font-mono text-[11px] text-[#BFC3C9]">SKILLS & PRACTICAL TASKS</p>
-                      <ul className="space-y-1 text-[#F5F5F5] list-disc pl-4">
+                      <p className="font-mono text-[11px] text-[#747B86]">SKILLS & PRACTICAL TASKS</p>
+                      <ul className="space-y-1 text-[#252A32] list-disc pl-4">
                         {stage.practical_tasks.map((t, i) => (
                           <li key={i}>{t}</li>
                         ))}
                       </ul>
                     </div>
                     <div className="neu-inset rounded-2xl p-3.5 space-y-1.5">
-                      <p className="font-mono text-[11px] text-[#BFC3C9]">MILESTONE CHECKPOINTS</p>
-                      <ul className="space-y-1 text-[#F5F5F5] list-disc pl-4">
+                      <p className="font-mono text-[11px] text-[#747B86]">MILESTONE CHECKPOINTS</p>
+                      <ul className="space-y-1 text-[#252A32] list-disc pl-4">
                         {stage.milestone_checkpoints.map((c, i) => (
                           <li key={i}>{c}</li>
                         ))}
                       </ul>
                       {stage.linked_project_title && (
-                        <p className="pt-1 text-[11px] font-mono text-white">
+                        <p className="pt-1 text-[11px] font-mono text-[#142B50] font-semibold">
                           Linked Project: {stage.linked_project_title}
                         </p>
                       )}
@@ -694,17 +694,17 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
       {/* TAB 3: MODULES & LESSONS */}
       {workspaceTab === 'lessons' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <aside className="lg:col-span-4 liquid-glass rounded-3xl p-4 space-y-4">
-            <h2 className="text-xs font-mono tracking-[0.18em] text-[#BFC3C9] px-2 pt-1">MODULES & LESSONS</h2>
+          <aside className="lg:col-span-4 neu-card-static rounded-3xl p-4 space-y-4">
+            <h2 className="text-xs font-mono tracking-[0.18em] text-[#747B86] px-2 pt-1">MODULES & LESSONS</h2>
             {data.modules.length === 0 ? (
-              <p className="text-xs text-[#8E939B] px-2 py-4">No modules published yet.</p>
+              <p className="text-xs text-[#747B86] px-2 py-4">No modules published yet.</p>
             ) : (
               <div className="space-y-4">
                 {data.modules.map((mod) => (
                   <div key={mod.id} className="space-y-1.5">
                     <div className="px-2 py-1">
-                      <p className="text-xs font-semibold text-white">{mod.title}</p>
-                      {mod.description && <p className="text-[11px] text-[#8E939B] mt-0.5">{mod.description}</p>}
+                      <p className="text-xs font-semibold text-[#142B50]">{mod.title}</p>
+                      {mod.description && <p className="text-[11px] text-[#747B86] mt-0.5">{mod.description}</p>}
                     </div>
                     <div className="space-y-1.5">
                       {mod.lessons.map((lesson) => {
@@ -716,25 +716,39 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                             onClick={() => handleSelectLesson(lesson)}
                             className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs transition-all flex items-start gap-2.5 ${
                               isActive
-                                ? 'neu-card-static border-white/25 text-white'
-                                : 'hover:bg-white/[0.05] text-[#BFC3C9]'
+                                ? 'neu-btn-primary font-semibold'
+                                : 'hover:bg-[#F1F2F6] text-[#252A32]'
                             }`}
                           >
                             {lesson.completed ? (
-                              <CheckCircle2 className="w-4 h-4 text-white shrink-0 mt-0.5" aria-hidden="true" />
+                              <CheckCircle2
+                                className={`w-4 h-4 shrink-0 mt-0.5 ${isActive ? 'text-[#D6AD55]' : 'text-emerald-600'}`}
+                                aria-hidden="true"
+                              />
                             ) : (
-                              <Circle className="w-4 h-4 text-[#8E939B] shrink-0 mt-0.5" aria-hidden="true" />
+                              <Circle
+                                className={`w-4 h-4 shrink-0 mt-0.5 ${isActive ? 'text-white/70' : 'text-[#747B86]'}`}
+                                aria-hidden="true"
+                              />
                             )}
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <p className="font-medium leading-snug">{lesson.title}</p>
                                 {lesson.badge && (
-                                  <span className="px-1.5 py-0.5 rounded bg-white text-black font-mono text-[9px] font-bold">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded font-mono text-[9px] font-bold ${
+                                      isActive ? 'bg-[#D6AD55] text-[#0B1930]' : 'bg-[#142B50] text-white'
+                                    }`}
+                                  >
                                     {lesson.badge}
                                   </span>
                                 )}
                               </div>
-                              <p className="text-[11px] font-mono text-[#8E939B] mt-0.5 tabular-nums">
+                              <p
+                                className={`text-[11px] font-mono mt-0.5 tabular-nums ${
+                                  isActive ? 'text-white/75' : 'text-[#747B86]'
+                                }`}
+                              >
                                 ~{lesson.duration_minutes} min
                                 {lesson.quiz_score !== null && lesson.quiz_score !== undefined
                                   ? ` · Quiz ${lesson.quiz_score}%`
@@ -753,35 +767,35 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
 
           <div className="lg:col-span-8 space-y-6">
             {!activeLesson ? (
-              <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#BFC3C9]">
+              <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#747B86]">
                 Select a lesson from the curriculum to begin learning.
               </div>
             ) : (
               <div className="neu-card-static rounded-3xl p-6 sm:p-8 space-y-7">
                 {(activeLesson.badge === 'REVIEW' || activeLesson.requires_review === 1) && (
-                  <div className="neu-inset rounded-2xl px-4 py-3 flex items-center gap-3 text-xs border border-white/25 text-white">
-                    <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <div className="rounded-2xl px-4 py-3 flex items-center gap-3 text-xs border border-[#D6AD55]/45 bg-[#FAF7EE] text-[#142B50]">
+                    <Sparkles className="w-4 h-4 shrink-0 text-[#D6AD55]" aria-hidden="true" />
                     <span>
-                      <strong>Updated — Review Recommended:</strong> New concepts or corrections were added to this lesson by BALIXA STUDIO.
+                      <strong>Updated — Review Recommended:</strong> New concepts or corrections were added to this lesson by Bright Future Computer Training Centre.
                     </span>
                   </div>
                 )}
 
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-white/10">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-[#DDE1EA]">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[#BFC3C9] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[#747B86] tabular-nums">
                       <span>
                         Est. ~{activeLesson.duration_minutes} min
                         {activeLesson.completed ? ' · Completed' : ' · In Progress'}
                       </span>
                       {activeLesson.badge && (
-                        <span className="px-2 py-0.5 rounded bg-white text-black text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded bg-[#142B50] text-white text-[10px] font-bold">
                           {activeLesson.badge}
                         </span>
                       )}
                     </div>
-                    <h2 className="mt-1 font-display text-2xl font-bold text-white">{activeLesson.title}</h2>
-                    {activeLesson.summary && <p className="mt-2 text-sm text-[#BFC3C9]">{activeLesson.summary}</p>}
+                    <h2 className="mt-1 font-display text-2xl font-bold text-[#142B50]">{activeLesson.title}</h2>
+                    {activeLesson.summary && <p className="mt-2 text-sm text-[#747B86]">{activeLesson.summary}</p>}
                   </div>
 
                   <button
@@ -800,10 +814,10 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                 {activeLesson.video_url && isValidSafeHttpUrl(activeLesson.video_url) && (
                   <div className="neu-inset rounded-2xl p-4 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3 min-w-0">
-                      <PlayCircle className="w-5 h-5 text-white shrink-0" aria-hidden="true" />
+                      <PlayCircle className="w-5 h-5 text-[#142B50] shrink-0" aria-hidden="true" />
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-white">Video Lesson Available</p>
-                        <p className="text-[11px] text-[#8E939B] truncate max-w-md">{activeLesson.video_url}</p>
+                        <p className="text-xs font-semibold text-[#142B50]">Video Lesson Available</p>
+                        <p className="text-[11px] text-[#747B86] truncate max-w-md">{activeLesson.video_url}</p>
                       </div>
                     </div>
                     <a
@@ -821,8 +835,8 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
 
                 {activeLesson.diagram_svg && (
                   <div className="neu-inset rounded-2xl p-5 space-y-3">
-                    <p className="text-xs font-mono text-[#BFC3C9]">ARCHITECTURE DIAGRAM</p>
-                    <div className="flex justify-center overflow-x-auto">
+                    <p className="text-xs font-mono text-[#747B86]">ARCHITECTURE DIAGRAM</p>
+                    <div className="flex justify-center overflow-x-auto bg-[#0B1930] rounded-xl p-4">
                       <img
                         src={`data:image/svg+xml;utf8,${encodeURIComponent(activeLesson.diagram_svg)}`}
                         alt={`${activeLesson.title} diagram`}
@@ -833,9 +847,9 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                 )}
 
                 {activeLesson.code_example && (
-                  <div className="neu-inset rounded-2xl overflow-hidden">
-                    <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-3">
-                      <span className="inline-flex items-center gap-2 text-xs font-mono text-[#F5F5F5]">
+                  <div className="rounded-2xl overflow-hidden border border-[#142B50]/20 bg-[#0B1930]">
+                    <div className="px-4 py-2.5 border-b border-white/15 flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2 text-xs font-mono text-[#D6AD55]">
                         <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
                         Source Example · {activeLesson.code_language || 'code'}
                       </span>
@@ -846,7 +860,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                           setCopiedCode(true);
                           setTimeout(() => setCopiedCode(false), 1800);
                         }}
-                        className="neu-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px]"
+                        className="px-2.5 py-1 rounded-lg text-[11px] bg-white/10 text-white hover:bg-white/20 inline-flex items-center gap-1"
                       >
                         <Copy className="w-3 h-3" aria-hidden="true" />
                         {copiedCode ? 'Copied' : 'Copy'}
@@ -860,7 +874,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
 
                 {activeLesson.attachments && activeLesson.attachments.length > 0 && (
                   <div className="neu-inset rounded-2xl p-4 space-y-2.5">
-                    <p className="text-xs font-mono text-[#BFC3C9] flex items-center gap-1.5">
+                    <p className="text-xs font-mono text-[#747B86] flex items-center gap-1.5">
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
                       LESSON RESOURCES & ATTACHMENTS ({activeLesson.attachments.length})
                     </p>
@@ -873,7 +887,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                           className="neu-btn-secondary flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs"
                         >
                           <span className="truncate font-medium">{att.file_name}</span>
-                          <span className="font-mono text-[10px] text-[#8E939B] shrink-0">
+                          <span className="font-mono text-[10px] text-[#747B86] shrink-0">
                             {formatBytes(att.file_size)}
                           </span>
                         </button>
@@ -884,21 +898,21 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
 
                 {activeLesson.practical_exercise && (
                   <div className="neu-inset rounded-2xl p-5 space-y-2">
-                    <p className="text-xs font-semibold text-white flex items-center gap-2">
+                    <p className="text-xs font-semibold text-[#142B50] flex items-center gap-2">
                       <Terminal className="w-4 h-4" aria-hidden="true" />
                       Practical Exercise
                     </p>
-                    <p className="text-sm text-[#BFC3C9] leading-relaxed">{activeLesson.practical_exercise}</p>
+                    <p className="text-sm text-[#252A32] leading-relaxed">{activeLesson.practical_exercise}</p>
                   </div>
                 )}
 
                 {activeLesson.assignment_prompt && (
                   <div className="neu-inset rounded-2xl p-5 space-y-3">
-                    <p className="text-xs font-semibold text-white flex items-center gap-2">
+                    <p className="text-xs font-semibold text-[#142B50] flex items-center gap-2">
                       <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
                       Assignment
                     </p>
-                    <p className="text-sm text-[#BFC3C9]">{activeLesson.assignment_prompt}</p>
+                    <p className="text-sm text-[#252A32]">{activeLesson.assignment_prompt}</p>
                     <textarea
                       rows={3}
                       value={assignmentText}
@@ -923,9 +937,9 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                 {activeLesson.quiz_questions.length > 0 && (
                   <div className="neu-inset rounded-2xl p-5 space-y-4">
                     <div className="flex items-center justify-between gap-4">
-                      <p className="text-xs font-semibold text-white">Lesson Check Quiz</p>
+                      <p className="text-xs font-semibold text-[#142B50]">Lesson Check Quiz</p>
                       {activeLesson.quiz_score !== null && activeLesson.quiz_score !== undefined && (
-                        <span className="text-xs font-mono text-[#F5F5F5] tabular-nums">
+                        <span className="text-xs font-mono text-[#142B50] font-semibold tabular-nums">
                           Last Score: {activeLesson.quiz_score}%
                         </span>
                       )}
@@ -933,8 +947,8 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
 
                     <div className="space-y-4">
                       {activeLesson.quiz_questions.map((q, qIdx) => (
-                        <fieldset key={q.id || qIdx} className="space-y-2 border-t border-white/10 pt-3 first:border-t-0 first:pt-0">
-                          <legend className="text-sm font-medium text-white">
+                        <fieldset key={q.id || qIdx} className="space-y-2 border-t border-[#DDE1EA] pt-3 first:border-t-0 first:pt-0">
+                          <legend className="text-sm font-medium text-[#142B50]">
                             {qIdx + 1}. {q.question}
                           </legend>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
@@ -944,9 +958,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                 <label
                                   key={oIdx}
                                   className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs cursor-pointer transition-all ${
-                                    selected
-                                      ? 'neu-card-static border-white/40 text-white'
-                                      : 'neu-btn-secondary text-[#BFC3C9]'
+                                    selected ? 'neu-btn-primary font-semibold' : 'neu-btn-secondary text-[#252A32]'
                                   }`}
                                 >
                                   <input
@@ -954,7 +966,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                     name={`quiz-${activeLesson.id}-${qIdx}`}
                                     checked={selected}
                                     onChange={() => setQuizAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))}
-                                    className="accent-white"
+                                    className="accent-[#142B50]"
                                   />
                                   <span>{opt}</span>
                                 </label>
@@ -987,16 +999,16 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
       {workspaceTab === 'notebooks' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {data.notes.length === 0 ? (
-            <div className="md:col-span-2 neu-card-static rounded-3xl p-10 text-center text-sm text-[#BFC3C9]">
+            <div className="md:col-span-2 neu-card-static rounded-3xl p-10 text-center text-sm text-[#747B86]">
               No handwritten chapters available yet for this course.
             </div>
           ) : (
             data.notes.map((note) => (
               <article key={note.id} className="neu-card rounded-2xl p-6 flex flex-col justify-between gap-4">
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-xs font-mono text-[#BFC3C9]">
+                  <div className="flex items-center justify-between gap-2 text-xs font-mono text-[#747B86]">
                     <span>{note.scope.toUpperCase()} NOTEBOOK</span>
-                    <span className="text-white">
+                    <span className="text-[#142B50] font-semibold">
                       {note.is_paid === 0
                         ? 'Free'
                         : note.unlocked
@@ -1006,17 +1018,17 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                             : `₹${note.price_inr}`}
                     </span>
                   </div>
-                  <h3 className="font-display text-lg font-bold text-white">{note.title}</h3>
-                  <p className="text-xs sm:text-sm text-[#BFC3C9] leading-relaxed">{note.description}</p>
+                  <h3 className="font-display text-lg font-bold text-[#142B50]">{note.title}</h3>
+                  <p className="text-xs sm:text-sm text-[#747B86] leading-relaxed">{note.description}</p>
                   {note.unlocked && note.student_state && (
-                    <p className="text-[11px] font-mono text-[#8E939B] pt-1">
+                    <p className="text-[11px] font-mono text-[#747B86] pt-1">
                       {note.notebook_data?.pages?.length || 1} pages · {note.student_state.bookmarks.length} bookmarked ·{' '}
                       {note.student_state.completed ? 'Completed' : `Last read Page ${note.student_state.last_page}`}
                     </p>
                   )}
                 </div>
 
-                <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2.5">
+                <div className="pt-4 border-t border-[#DDE1EA] flex flex-wrap items-center gap-2.5">
                   {note.unlocked ? (
                     <>
                       <button
@@ -1064,20 +1076,20 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                   type="button"
                   onClick={() => setDifficultyFilter(lvl)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
-                    difficultyFilter === lvl ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+                    difficultyFilter === lvl ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
                   }`}
                 >
                   {lvl}
                 </button>
               ))}
             </div>
-            <span className="text-xs font-mono text-[#8E939B]">
+            <span className="text-xs font-mono text-[#747B86]">
               {filteredExercises.length} exercise(s)
             </span>
           </div>
 
           {filteredExercises.length === 0 ? (
-            <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#BFC3C9]">
+            <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#747B86]">
               No practice labs match this difficulty filter.
             </div>
           ) : (
@@ -1091,14 +1103,18 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                       type="button"
                       onClick={() => setSelectedExerciseId(ex.id)}
                       className={`w-full text-left p-4 rounded-2xl transition-all space-y-1.5 ${
-                        selected ? 'neu-card-static border-white/30' : 'neu-card'
+                        selected ? 'neu-btn-primary' : 'neu-card'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#BFC3C9]">
+                      <div
+                        className={`flex items-center justify-between gap-2 text-[11px] font-mono ${
+                          selected ? 'text-white/80' : 'text-[#747B86]'
+                        }`}
+                      >
                         <span>{ex.difficulty}</span>
                         <span>{ex.submission ? 'Submitted' : ex.sandbox_type.toUpperCase()}</span>
                       </div>
-                      <p className="text-sm font-semibold text-white">{ex.title}</p>
+                      <p className={`text-sm font-semibold ${selected ? 'text-white' : 'text-[#142B50]'}`}>{ex.title}</p>
                     </button>
                   );
                 })}
@@ -1121,12 +1137,11 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
       {/* TAB 6: ASSESSMENTS & PROJECT BRIEFS */}
       {workspaceTab === 'assessments' && (
         <div className="space-y-8">
-          {/* Assessments Engine */}
           <section className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-xl font-bold text-white">Module & Final Assessments</h2>
-                <p className="text-xs text-[#BFC3C9]">
+                <h2 className="font-display text-xl font-bold text-[#142B50]">Module & Final Assessments</h2>
+                <p className="text-xs text-[#747B86]">
                   Switch between Practice Mode (unlimited review) and Graded Mode (counts toward roadmap stage gates).
                 </p>
               </div>
@@ -1140,7 +1155,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                       setLastAttemptFeedback(null);
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs capitalize ${
-                      assessmentMode === m ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9]'
+                      assessmentMode === m ? 'neu-btn-primary font-semibold' : 'text-[#747B86]'
                     }`}
                   >
                     {m} Mode
@@ -1150,7 +1165,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
             </div>
 
             {data.assessments.length === 0 ? (
-              <div className="neu-card-static rounded-2xl p-8 text-center text-xs text-[#8E939B]">
+              <div className="neu-card-static rounded-2xl p-8 text-center text-xs text-[#747B86]">
                 No assessments configured for this course.
               </div>
             ) : (
@@ -1174,22 +1189,26 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                           setLastAttemptFeedback(null);
                         }}
                         className={`w-full text-left p-4 rounded-2xl transition-all space-y-1.5 ${
-                          active ? 'neu-card-static border-white/30' : 'neu-card'
+                          active ? 'neu-btn-primary' : 'neu-card'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#BFC3C9]">
+                        <div
+                          className={`flex items-center justify-between gap-2 text-[11px] font-mono ${
+                            active ? 'text-white/80' : 'text-[#747B86]'
+                          }`}
+                        >
                           <span>{a.assessment_type.replace('_', ' ').toUpperCase()}</span>
                           <div className="flex items-center gap-1.5">
                             {a.badge && (
-                              <span className="px-1.5 py-0.5 rounded bg-white text-black text-[9px] font-bold">
+                              <span className="px-1.5 py-0.5 rounded bg-[#D6AD55] text-[#0B1930] text-[9px] font-bold">
                                 {a.badge}
                               </span>
                             )}
                             <span>Pass {a.passing_score}%</span>
                           </div>
                         </div>
-                        <p className="text-sm font-semibold text-white">{a.title}</p>
-                        <p className="text-[11px] font-mono text-[#8E939B]">
+                        <p className={`text-sm font-semibold ${active ? 'text-white' : 'text-[#142B50]'}`}>{a.title}</p>
+                        <p className={`text-[11px] font-mono ${active ? 'text-white/75' : 'text-[#747B86]'}`}>
                           Graded Attempts: {gradedAttempts.length}/{a.max_attempts}
                           {a.duration_minutes ? ` · ${a.duration_minutes}m` : ''}
                           {best !== null ? ` · Best ${best}%` : ''}
@@ -1206,15 +1225,15 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                     Boolean(displayedSession) || !(activeAssessment.duration_minutes && activeAssessment.duration_minutes > 0);
                   return (
                     <div className="lg:col-span-8 neu-card-static rounded-3xl p-6 space-y-5">
-                      <div className="border-b border-white/10 pb-4 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[#BFC3C9]">
+                      <div className="border-b border-[#DDE1EA] pb-4 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[#747B86]">
                           <span>
                             {assessmentMode === 'practice' ? 'PRACTICE MODE' : 'GRADED ASSESSMENT'} ·{' '}
                             {activeQuestions.length} Question(s)
                             {activeAssessment.negative_marking_pct ? ` · -${activeAssessment.negative_marking_pct}% negative marking` : ''}
                           </span>
                           {displayedSession && (
-                            <span className="px-2.5 py-0.5 rounded bg-white text-black text-[10px] font-bold flex items-center gap-1">
+                            <span className="px-2.5 py-0.5 rounded bg-[#142B50] text-white text-[10px] font-bold flex items-center gap-1">
                               <Clock className="w-3 h-3" aria-hidden="true" />
                               {remainingSeconds !== null
                                 ? `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, '0')} left`
@@ -1222,15 +1241,15 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <h3 className="font-display text-xl font-bold text-white">{activeAssessment.title}</h3>
-                        <p className="text-xs text-[#BFC3C9]">{activeAssessment.description}</p>
+                        <h3 className="font-display text-xl font-bold text-[#142B50]">{activeAssessment.title}</h3>
+                        <p className="text-xs text-[#747B86]">{activeAssessment.description}</p>
                         {activeAssessment.instructions && (
-                          <p className="text-xs text-[#F5F5F5] neu-inset rounded-xl px-3 py-2">
+                          <p className="text-xs text-[#252A32] neu-inset rounded-xl px-3 py-2">
                             {activeAssessment.instructions}
                           </p>
                         )}
                         {(activeAssessment.available_from || activeAssessment.available_until) && (
-                          <p className="text-[11px] font-mono text-[#8E939B] flex items-center gap-1.5">
+                          <p className="text-[11px] font-mono text-[#747B86] flex items-center gap-1.5">
                             <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
                             Window ({winState.toUpperCase()}):{' '}
                             {activeAssessment.available_from ? formatDateShort(activeAssessment.available_from) : 'Anytime'} →{' '}
@@ -1240,8 +1259,8 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                       </div>
 
                       {winState !== 'open' ? (
-                        <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#BFC3C9] space-y-1">
-                          <p className="text-sm font-semibold text-white">
+                        <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#747B86] space-y-1">
+                          <p className="text-sm font-semibold text-[#142B50]">
                             {winState === 'upcoming' ? 'Exam Window Not Yet Open' : 'Exam Window Closed'}
                           </p>
                           <p>
@@ -1252,10 +1271,10 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                         </div>
                       ) : !displayedSession && (activeAssessment.duration_minutes || 0) > 0 ? (
                         <div className="neu-inset rounded-2xl p-6 space-y-3 text-center">
-                          <p className="text-sm font-semibold text-white">
+                          <p className="text-sm font-semibold text-[#142B50]">
                             Timed Assessment ({activeAssessment.duration_minutes} minutes)
                           </p>
-                          <p className="text-xs text-[#BFC3C9] max-w-md mx-auto">
+                          <p className="text-xs text-[#747B86] max-w-md mx-auto">
                             Starting locks an immutable question snapshot for your attempt so mid-exam curriculum updates never interrupt your session.
                           </p>
                           <button
@@ -1271,7 +1290,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                         <form onSubmit={handleSubmitAssessment} className="space-y-5">
                           {!displayedSession && (
                             <div className="flex items-center justify-between gap-3 neu-inset rounded-xl px-4 py-2.5 text-xs">
-                              <span className="text-[#BFC3C9]">
+                              <span className="text-[#747B86]">
                                 Lock an immutable snapshot session or submit directly below.
                               </span>
                               <button
@@ -1290,10 +1309,10 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                             return (
                               <div key={q.id} className="neu-inset rounded-2xl p-4 space-y-3">
                                 <div className="flex items-start justify-between gap-3">
-                                  <p className="text-sm font-medium text-white">
+                                  <p className="text-sm font-medium text-[#142B50]">
                                     {idx + 1}. {q.prompt}
                                   </p>
-                                  <span className="text-[11px] font-mono text-[#8E939B] shrink-0">
+                                  <span className="text-[11px] font-mono text-[#747B86] shrink-0">
                                     {q.topicTag} · {q.points}pt
                                   </span>
                                 </div>
@@ -1306,7 +1325,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                         className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs cursor-pointer ${
                                           assessmentAnswers[q.id] === oIdx
                                             ? 'neu-btn-primary font-semibold'
-                                            : 'neu-btn-secondary text-[#BFC3C9]'
+                                            : 'neu-btn-secondary text-[#252A32]'
                                         }`}
                                       >
                                         <input
@@ -1314,7 +1333,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                           name={`ass-${activeAssessment.id}-${q.id}`}
                                           checked={assessmentAnswers[q.id] === oIdx}
                                           onChange={() => setAssessmentAnswers((prev) => ({ ...prev, [q.id]: oIdx }))}
-                                          className="accent-white"
+                                          className="accent-[#142B50]"
                                         />
                                         <span>{opt}</span>
                                       </label>
@@ -1333,7 +1352,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                         <label
                                           key={oIdx}
                                           className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs cursor-pointer ${
-                                            checked ? 'neu-btn-primary font-semibold' : 'neu-btn-secondary text-[#BFC3C9]'
+                                            checked ? 'neu-btn-primary font-semibold' : 'neu-btn-secondary text-[#252A32]'
                                           }`}
                                         >
                                           <input
@@ -1345,7 +1364,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                                 : [...selectedArr, oIdx];
                                               setAssessmentAnswers((prev) => ({ ...prev, [q.id]: next }));
                                             }}
-                                            className="accent-white"
+                                            className="accent-[#142B50]"
                                           />
                                           <span>{opt}</span>
                                         </label>
@@ -1362,7 +1381,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                         className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs cursor-pointer ${
                                           assessmentAnswers[q.id] === val
                                             ? 'neu-btn-primary font-semibold'
-                                            : 'neu-btn-secondary text-[#BFC3C9]'
+                                            : 'neu-btn-secondary text-[#252A32]'
                                         }`}
                                       >
                                         <input
@@ -1370,7 +1389,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                           name={`ass-${activeAssessment.id}-${q.id}`}
                                           checked={assessmentAnswers[q.id] === val}
                                           onChange={() => setAssessmentAnswers((prev) => ({ ...prev, [q.id]: val }))}
-                                          className="accent-white"
+                                          className="accent-[#142B50]"
                                         />
                                         <span>{val ? 'True' : 'False'}</span>
                                       </label>
@@ -1398,7 +1417,7 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                       const rightChoices = q.rightOptions || q.pairs!.map((p) => p.right).filter(Boolean);
                                       return (
                                         <div key={pIdx} className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
-                                          <span className="text-xs text-white font-medium">{pair.left}</span>
+                                          <span className="text-xs text-[#142B50] font-medium">{pair.left}</span>
                                           <select
                                             value={currentMap[pair.left] || ''}
                                             onChange={(e) =>
@@ -1451,10 +1470,10 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                   <div
                                     className={`rounded-xl px-3 py-2 text-xs border ${
                                       fb.correct === true
-                                        ? 'border-white/30 bg-white/10 text-white'
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
                                         : fb.correct === false
-                                          ? 'border-red-400/40 bg-red-500/10 text-red-200'
-                                          : 'border-white/15 bg-white/[0.04] text-[#F5F5F5]'
+                                          ? 'border-red-200 bg-red-50 text-red-900'
+                                          : 'border-[#DDE1EA] bg-white text-[#252A32]'
                                     }`}
                                   >
                                     <span className="font-semibold">
@@ -1468,15 +1487,15 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                           })}
 
                           {lastAttemptFeedback && lastAttemptFeedback.resultsPublished === false && (
-                            <div className="neu-inset rounded-2xl p-4 text-xs text-white">
+                            <div className="neu-inset rounded-2xl p-4 text-xs text-[#142B50]">
                               Your answers are safely recorded. Official scores and feedback will be shown here once your instructor publishes results.
                             </div>
                           )}
 
                           {lastAttemptFeedback && lastAttemptFeedback.weakTopics.length > 0 && (
                             <div className="neu-inset rounded-2xl p-4 text-xs space-y-1">
-                              <p className="font-semibold text-white">Topics Recommended for Revision</p>
-                              <p className="text-[#BFC3C9]">{lastAttemptFeedback.weakTopics.join(', ')}</p>
+                              <p className="font-semibold text-[#142B50]">Topics Recommended for Revision</p>
+                              <p className="text-[#747B86]">{lastAttemptFeedback.weakTopics.join(', ')}</p>
                             </div>
                           )}
 
@@ -1492,14 +1511,13 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                         </form>
                       )}
 
-                      {/* Past Attempt History */}
                       {activeAssessment.attempts && activeAssessment.attempts.length > 0 && (
-                        <div className="border-t border-white/10 pt-4 space-y-2">
-                          <p className="text-xs font-mono text-[#BFC3C9]">RECENT ATTEMPTS</p>
+                        <div className="border-t border-[#DDE1EA] pt-4 space-y-2">
+                          <p className="text-xs font-mono text-[#747B86]">RECENT ATTEMPTS</p>
                           <div className="space-y-2">
                             {activeAssessment.attempts.slice(0, 4).map((att) => (
                               <div key={att.id} className="neu-inset rounded-xl px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-white font-mono">
+                                <span className="text-[#142B50] font-mono font-medium">
                                   {att.mode.toUpperCase()} ·{' '}
                                   {att.results_published === 0
                                     ? 'Result Pending Admin Release'
@@ -1508,9 +1526,9 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
                                       }`}
                                   {att.subjective_status === 'pending_grading' ? ' · Awaiting Mentor Grade' : ''}
                                 </span>
-                                <span className="text-[#8E939B] font-mono">{formatDateShort(att.created_at)}</span>
+                                <span className="text-[#747B86] font-mono">{formatDateShort(att.created_at)}</span>
                                 {att.mentor_feedback && (
-                                  <p className="w-full text-[#BFC3C9] pt-1">Mentor: {att.mentor_feedback}</p>
+                                  <p className="w-full text-[#747B86] pt-1">Mentor: {att.mentor_feedback}</p>
                                 )}
                               </div>
                             ))}
@@ -1524,11 +1542,10 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
             )}
           </section>
 
-          {/* Guided Project Briefs */}
           <section className="space-y-4">
             <div>
-              <h2 className="font-display text-xl font-bold text-white">Guided Course Project Briefs</h2>
-              <p className="text-xs text-[#BFC3C9]">
+              <h2 className="font-display text-xl font-bold text-[#142B50]">Guided Course Project Briefs</h2>
+              <p className="text-xs text-[#747B86]">
                 Build real portfolio deliverables aligned with this course and submit them directly to My Projects.
               </p>
             </div>
@@ -1536,21 +1553,21 @@ export const CourseLearningView: React.FC<CourseLearningViewProps> = ({
               {data.projectBriefs.map((pb) => (
                 <article key={pb.id} className="neu-card rounded-2xl p-6 flex flex-col justify-between gap-4">
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#BFC3C9]">
-                      <span className="px-2 py-0.5 rounded bg-white/10 text-white">{pb.level}</span>
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#747B86]">
+                      <span className="px-2 py-0.5 rounded bg-[#142B50]/10 text-[#142B50] font-semibold">{pb.level}</span>
                       <span>Est. ~{pb.estimated_hours} hrs</span>
                     </div>
-                    <h3 className="font-display text-lg font-bold text-white">{pb.title}</h3>
-                    <p className="text-xs sm:text-sm text-[#BFC3C9] leading-relaxed">{pb.objective}</p>
+                    <h3 className="font-display text-lg font-bold text-[#142B50]">{pb.title}</h3>
+                    <p className="text-xs sm:text-sm text-[#747B86] leading-relaxed">{pb.objective}</p>
                     <div className="neu-inset rounded-xl p-3 space-y-1.5 text-xs">
-                      <p className="font-mono text-[11px] text-[#BFC3C9]">MILESTONES</p>
-                      <ul className="list-disc pl-4 space-y-1 text-[#F5F5F5]">
+                      <p className="font-mono text-[11px] text-[#747B86]">MILESTONES</p>
+                      <ul className="list-disc pl-4 space-y-1 text-[#252A32]">
                         {pb.milestones.map((m, i) => (
                           <li key={i}>{m}</li>
                         ))}
                       </ul>
                     </div>
-                    <p className="text-[11px] font-mono text-[#8E939B]">Tools: {pb.tools.join(' · ')}</p>
+                    <p className="text-[11px] font-mono text-[#747B86]">Tools: {pb.tools.join(' · ')}</p>
                   </div>
 
                   {onStartProjectBrief && (

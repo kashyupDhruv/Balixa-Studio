@@ -54,25 +54,28 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
     setLoading(true);
     try {
       const res = await apiJson<{
-        attempts: AdminGradingAttempt[];
-        exercises: AdminGradingExercise[];
-        lessonAssignments: AdminGradingAssignment[];
+        attempts?: AdminGradingAttempt[];
+        exercises?: AdminGradingExercise[];
+        lessonAssignments?: AdminGradingAssignment[];
       }>('/api/admin/grading');
-      setAttempts(res.attempts);
-      setExercises(res.exercises);
-      setLessonAssignments(res.lessonAssignments);
+      const nextAttempts = Array.isArray(res?.attempts) ? res.attempts : [];
+      const nextExercises = Array.isArray(res?.exercises) ? res.exercises : [];
+      const nextLessonAssignments = Array.isArray(res?.lessonAssignments) ? res.lessonAssignments : [];
+      setAttempts(nextAttempts);
+      setExercises(nextExercises);
+      setLessonAssignments(nextLessonAssignments);
 
       const nextScores: Record<string, string> = {};
       const nextFeedback: Record<string, string> = {};
-      res.attempts.forEach((a) => {
+      nextAttempts.forEach((a) => {
         nextScores[`att-${a.id}`] = String(a.final_score ?? a.objective_score ?? 80);
         nextFeedback[`att-${a.id}`] = a.mentor_feedback || '';
       });
-      res.exercises.forEach((ex) => {
+      nextExercises.forEach((ex) => {
         nextScores[`ex-${ex.id}`] = String(ex.score ?? 85);
         nextFeedback[`ex-${ex.id}`] = ex.mentor_feedback || '';
       });
-      res.lessonAssignments.forEach((la) => {
+      nextLessonAssignments.forEach((la) => {
         nextScores[`la-${la.id}`] = String(la.assignment_score ?? 85);
         nextFeedback[`la-${la.id}`] = la.mentor_feedback || '';
       });
@@ -120,8 +123,8 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
     <div className="space-y-6 bx-panel-enter">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">Mentor Grading Queue</h1>
-          <p className="text-sm text-[#BFC3C9] mt-1">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#142B50]">Mentor Grading Queue</h1>
+          <p className="text-sm text-[#747B86] mt-1">
             Review subjective assessment answers, practical sandbox submissions, and lesson assignments.
           </p>
         </div>
@@ -141,7 +144,7 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
           type="button"
           onClick={() => setQueueTab('attempts')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs transition-all ${
-            queueTab === 'attempts' ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+            queueTab === 'attempts' ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
           }`}
         >
           <ClipboardCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -151,7 +154,7 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
           type="button"
           onClick={() => setQueueTab('exercises')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs transition-all ${
-            queueTab === 'exercises' ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+            queueTab === 'exercises' ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
           }`}
         >
           <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -161,7 +164,7 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
           type="button"
           onClick={() => setQueueTab('assignments')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs transition-all ${
-            queueTab === 'assignments' ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+            queueTab === 'assignments' ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
           }`}
         >
           <FileText className="w-3.5 h-3.5" aria-hidden="true" />
@@ -173,7 +176,7 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
         <div className="h-64 rounded-3xl neu-card-static animate-pulse" />
       ) : queueTab === 'attempts' ? (
         attempts.length === 0 ? (
-          <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#BFC3C9]">
+          <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#747B86]">
             No graded assessments awaiting subjective review.
           </div>
         ) : (
@@ -185,22 +188,22 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
               );
               return (
                 <article key={att.id} className="neu-card-static rounded-3xl p-6 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#DDE1EA] pb-3">
                     <div>
-                      <p className="text-xs font-mono text-[#BFC3C9]">
+                      <p className="text-xs font-mono text-[#747B86]">
                         {att.student_name} ({att.student_code}) · {att.course_title}
                       </p>
-                      <h2 className="font-display text-lg font-bold text-white mt-0.5">{att.assessment_title}</h2>
+                      <h2 className="font-display text-lg font-bold text-[#142B50] mt-0.5">{att.assessment_title}</h2>
                     </div>
                     <div className="flex items-center gap-2 text-xs font-mono">
-                      <span className="neu-inset px-3 py-1 rounded-lg text-[#F5F5F5]">
+                      <span className="neu-inset px-3 py-1 rounded-lg text-[#142B50] font-semibold">
                         Objective: {att.objective_score ?? 0}%
                       </span>
                       <span
                         className={`px-3 py-1 rounded-lg font-semibold ${
                           att.subjective_status === 'graded'
-                            ? 'bg-white text-black'
-                            : 'border border-amber-300/40 bg-amber-300/10 text-amber-100'
+                            ? 'bg-[#142B50] text-white'
+                            : 'border border-amber-200 bg-amber-50 text-amber-800'
                         }`}
                       >
                         {att.subjective_status === 'graded' ? `Final: ${att.final_score}%` : 'Pending Grading'}
@@ -211,10 +214,10 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
                   <div className="space-y-2.5">
                     {(subjectiveQs.length > 0 ? subjectiveQs : att.questions || []).map((q) => (
                       <div key={q.id} className="neu-inset rounded-2xl p-4 space-y-1.5 text-xs">
-                        <p className="font-semibold text-white">
+                        <p className="font-semibold text-[#142B50]">
                           [{q.topicTag}] {q.prompt}
                         </p>
-                        <p className="text-[#BFC3C9] whitespace-pre-wrap">
+                        <p className="text-[#252A32] whitespace-pre-wrap">
                           Answer: {String(att.answers?.[q.id] ?? '— No response —')}
                         </p>
                       </div>
@@ -223,7 +226,7 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end pt-2">
                     <div className="sm:col-span-3">
-                      <label htmlFor={`score-${key}`} className="block text-[11px] font-mono text-[#BFC3C9] mb-1">
+                      <label htmlFor={`score-${key}`} className="block text-[11px] font-mono font-semibold text-[#142B50] mb-1">
                         Final Score (0–100)
                       </label>
                       <input
@@ -237,7 +240,7 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
                       />
                     </div>
                     <div className="sm:col-span-6">
-                      <label htmlFor={`fb-${key}`} className="block text-[11px] font-mono text-[#BFC3C9] mb-1">
+                      <label htmlFor={`fb-${key}`} className="block text-[11px] font-mono font-semibold text-[#142B50] mb-1">
                         Mentor Feedback
                       </label>
                       <input
@@ -268,7 +271,7 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
         )
       ) : queueTab === 'exercises' ? (
         exercises.length === 0 ? (
-          <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#BFC3C9]">
+          <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#747B86]">
             No practical lab submissions yet.
           </div>
         ) : (
@@ -277,32 +280,32 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
               const key = `ex-${ex.id}`;
               return (
                 <article key={ex.id} className="neu-card-static rounded-3xl p-6 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#DDE1EA] pb-3">
                     <div>
-                      <p className="text-xs font-mono text-[#BFC3C9]">
+                      <p className="text-xs font-mono text-[#747B86]">
                         {ex.student_name} ({ex.student_code}) · {ex.course_title} · {ex.difficulty}
                       </p>
-                      <h2 className="font-display text-lg font-bold text-white">{ex.exercise_title}</h2>
+                      <h2 className="font-display text-lg font-bold text-[#142B50]">{ex.exercise_title}</h2>
                     </div>
-                    <span className="font-mono text-xs text-white">
+                    <span className="font-mono text-xs font-semibold text-[#142B50]">
                       {ex.status === 'reviewed' ? `Reviewed (${ex.score}%)` : `Submitted · ${formatDateShort(ex.updated_at)}`}
                     </span>
                   </div>
 
                   {ex.submission_text && (
-                    <div className="neu-inset rounded-2xl p-4 text-xs text-[#F5F5F5] whitespace-pre-wrap">
+                    <div className="neu-inset rounded-2xl p-4 text-xs text-[#252A32] whitespace-pre-wrap">
                       {ex.submission_text}
                     </div>
                   )}
                   {ex.submission_code && (
-                    <pre className="neu-inset rounded-2xl p-4 overflow-x-auto text-xs font-mono text-[#F5F5F5]">
+                    <pre className="neu-inset rounded-2xl p-4 overflow-x-auto text-xs font-mono text-[#142B50]">
                       <code>{ex.submission_code}</code>
                     </pre>
                   )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                     <div className="sm:col-span-3">
-                      <label htmlFor={`score-${key}`} className="block text-[11px] font-mono text-[#BFC3C9] mb-1">
+                      <label htmlFor={`score-${key}`} className="block text-[11px] font-mono font-semibold text-[#142B50] mb-1">
                         Lab Score (0–100)
                       </label>
                       <input
@@ -316,7 +319,7 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
                       />
                     </div>
                     <div className="sm:col-span-6">
-                      <label htmlFor={`fb-${key}`} className="block text-[11px] font-mono text-[#BFC3C9] mb-1">
+                      <label htmlFor={`fb-${key}`} className="block text-[11px] font-mono font-semibold text-[#142B50] mb-1">
                         Mentor Feedback
                       </label>
                       <input
@@ -346,7 +349,7 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
           </div>
         )
       ) : lessonAssignments.length === 0 ? (
-        <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#BFC3C9]">
+        <div className="neu-card-static rounded-3xl p-10 text-center text-sm text-[#747B86]">
           No lesson assignment responses submitted yet.
         </div>
       ) : (
@@ -355,25 +358,25 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
             const key = `la-${la.id}`;
             return (
               <article key={la.id} className="neu-card-static rounded-3xl p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#DDE1EA] pb-3">
                   <div>
-                    <p className="text-xs font-mono text-[#BFC3C9]">
+                    <p className="text-xs font-mono text-[#747B86]">
                       {la.student_name} ({la.student_code}) · {la.course_title}
                     </p>
-                    <h2 className="font-display text-lg font-bold text-white">{la.lesson_title}</h2>
+                    <h2 className="font-display text-lg font-bold text-[#142B50]">{la.lesson_title}</h2>
                   </div>
-                  <span className="font-mono text-xs text-white">
+                  <span className="font-mono text-xs font-semibold text-[#142B50]">
                     {la.assignment_score !== null ? `Scored ${la.assignment_score}%` : `Submitted · ${formatDateShort(la.updated_at)}`}
                   </span>
                 </div>
 
-                <div className="neu-inset rounded-2xl p-4 text-xs text-[#F5F5F5] whitespace-pre-wrap">
+                <div className="neu-inset rounded-2xl p-4 text-xs text-[#252A32] whitespace-pre-wrap">
                   {la.assignment_submission}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                   <div className="sm:col-span-3">
-                    <label htmlFor={`score-${key}`} className="block text-[11px] font-mono text-[#BFC3C9] mb-1">
+                    <label htmlFor={`score-${key}`} className="block text-[11px] font-mono font-semibold text-[#142B50] mb-1">
                       Score (0–100)
                     </label>
                     <input
@@ -387,7 +390,7 @@ export const AdminGradingView: React.FC<AdminGradingViewProps> = ({ onNotify }) 
                     />
                   </div>
                   <div className="sm:col-span-6">
-                    <label htmlFor={`fb-${key}`} className="block text-[11px] font-mono text-[#BFC3C9] mb-1">
+                    <label htmlFor={`fb-${key}`} className="block text-[11px] font-mono font-semibold text-[#142B50] mb-1">
                       Mentor Feedback
                     </label>
                     <input

@@ -183,10 +183,10 @@ export function registerStudentImportAndLifecycleRoutes(
     const headers = STUDENT_IMPORT_TEMPLATE_COLUMNS.map((c) => c.header);
     const sampleRow = [
       'Kavya Sharma',
-      'BX-2026-101',
+      'BF-2026-101',
       'kavya.sharma@example.edu',
       '+91 98100 55101',
-      'Balixa@2026',
+      'Bright@2026',
       'Full Stack Development, Cyber Security',
       'active',
       new Date().toISOString().slice(0, 10),
@@ -202,13 +202,13 @@ export function registerStudentImportAndLifecycleRoutes(
     if (format === 'csv') {
       const csv = `${headers.map(escapeCsvCell).join(',')}\n${sampleRow.map(escapeCsvCell).join(',')}\n`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="balixa_student_import_template.csv"');
+      res.setHeader('Content-Disposition', 'attachment; filename="brightfuture_student_import_template.csv"');
       res.send(csv);
       return;
     }
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'BALIXA STUDIO';
+    workbook.creator = 'Bright Future Computer Training Centre';
     const ws = workbook.addWorksheet('Students Import');
     ws.addRow(headers);
     ws.addRow(sampleRow);
@@ -224,7 +224,7 @@ export function registerStudentImportAndLifecycleRoutes(
       .prepare("SELECT title FROM courses WHERE status = 'active' ORDER BY sort_order ASC")
       .all() as Array<{ title: string }>;
     instructions.addRow(['Student Name', 'Yes', 'Minimum 2 characters']);
-    instructions.addRow(['Student ID', 'Optional', 'Unique code (e.g., BX-2026-101). Blank auto-generates an ID.']);
+    instructions.addRow(['Student ID', 'Optional', 'Unique code (e.g., BF-2026-101). Blank auto-generates an ID.']);
     instructions.addRow(['Email', 'Optional', 'Valid email address, must be unique across students']);
     instructions.addRow(['Mobile Number', 'Optional', '7-15 digits, optional +country code']);
     instructions.addRow(['Password', 'Optional', 'Min 8 characters; leave blank to auto-generate securely']);
@@ -245,7 +245,7 @@ export function registerStudentImportAndLifecycleRoutes(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     );
-    res.setHeader('Content-Disposition', 'attachment; filename="balixa_student_import_template.xlsx"');
+    res.setHeader('Content-Disposition', 'attachment; filename="brightfuture_student_import_template.xlsx"');
     res.send(Buffer.from(buf));
   });
 
@@ -328,13 +328,13 @@ export function registerStudentImportAndLifecycleRoutes(
         '\n'
       );
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="balixa_students_export.csv"');
+      res.setHeader('Content-Disposition', 'attachment; filename="brightfuture_students_export.csv"');
       res.send(csv);
       return;
     }
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'BALIXA STUDIO';
+    wb.creator = 'Bright Future Computer Training Centre';
     const ws = wb.addWorksheet('Students');
     ws.addRow(headers);
     ws.getRow(1).font = { bold: true };
@@ -345,7 +345,7 @@ export function registerStudentImportAndLifecycleRoutes(
 
     const buf = await wb.xlsx.writeBuffer();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename="balixa_students_export.xlsx"');
+    res.setHeader('Content-Disposition', 'attachment; filename="brightfuture_students_export.xlsx"');
     res.send(Buffer.from(buf));
   });
 
@@ -615,12 +615,21 @@ export function registerStudentImportAndLifecycleRoutes(
 
           let finalCode = cleanCode;
           if (!finalCode) {
+            const year = new Date().getFullYear();
             let seq = (db.prepare('SELECT COUNT(*) as cnt FROM students').get() as { cnt: number }).cnt + 1;
-            finalCode = `BX-${new Date().getFullYear()}-${String(seq).padStart(3, '0')}`;
+            finalCode = `BF-${year}-${String(seq).padStart(4, '0')}`;
             while (existingByCode.has(finalCode)) {
               seq += 1;
-              finalCode = `BX-${new Date().getFullYear()}-${String(seq).padStart(3, '0')}`;
+              finalCode = `BF-${year}-${String(seq).padStart(4, '0')}`;
             }
+          }
+
+          const admYear = new Date().getFullYear();
+          let admSeq = (db.prepare('SELECT COUNT(*) as cnt FROM students').get() as { cnt: number }).cnt + 1;
+          let admissionNumber = `ADM-${admYear}-${String(admSeq).padStart(4, '0')}`;
+          while (db.prepare('SELECT id FROM students WHERE upper(admission_number) = ?').get(admissionNumber)) {
+            admSeq += 1;
+            admissionNumber = `ADM-${admYear}-${String(admSeq).padStart(4, '0')}`;
           }
 
           const rawPassword = n.password || generateSecureStudentPassword();
@@ -629,13 +638,14 @@ export function registerStudentImportAndLifecycleRoutes(
           const ins = db
             .prepare(
               `INSERT INTO students (
-                student_id, full_name, email, phone, avatar_url, password_hash, must_change_password,
+                student_id, admission_number, full_name, email, phone, avatar_url, password_hash, must_change_password,
                 status, valid_from, valid_until, address, enrollment_date, notes, archived_at, archived_by,
                 created_at, updated_at
-              ) VALUES (?, ?, ?, ?, NULL, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              ) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               finalCode,
+              admissionNumber,
               n.fullName.slice(0, 120),
               n.email,
               n.phone,

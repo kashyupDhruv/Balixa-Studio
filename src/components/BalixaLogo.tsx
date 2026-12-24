@@ -1,5 +1,5 @@
 import React from 'react';
-import balixaLogoImg from '../assets/images/balixa_b_monogram_1797586409712.jpg';
+import bfCrestLogo from '../assets/images/bf_institute_logo_1797657653369.jpg';
 
 interface BalixaLogoProps {
   size?: number;
@@ -8,20 +8,20 @@ interface BalixaLogoProps {
 }
 
 /**
- * BALIXA STUDIO official obsidian liquid-chrome B monogram emblem.
+ * Bright Future Computer Training Centre official emblem.
  */
-export const BalixaLogo: React.FC<BalixaLogoProps> = ({
-  size = 36,
+export const InstituteLogo: React.FC<BalixaLogoProps> = ({
+  size = 40,
   className = '',
 }) => {
   return (
     <span
       style={{ width: size, height: size }}
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[26%] border border-white/15 bg-black shadow-[0_6px_18px_rgba(0,0,0,0.65)] ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DDE1EA] bg-white shadow-[0_4px_12px_rgba(20,43,80,0.12)] ${className}`}
     >
       <img
-        src={balixaLogoImg}
-        alt="BALIXA STUDIO monogram"
+        src={bfCrestLogo}
+        alt="Bright Future Computer Training Centre logo"
         width={size}
         height={size}
         className="w-full h-full object-cover select-none"
@@ -31,18 +31,27 @@ export const BalixaLogo: React.FC<BalixaLogoProps> = ({
   );
 };
 
-export const BalixaLoadingScreen: React.FC<{ label?: string }> = ({ label = 'BALIXA STUDIO' }) => {
+// Backwards-compatible named export
+export const BalixaLogo = InstituteLogo;
+
+export const BalixaLoadingScreen: React.FC<{ label?: string }> = ({
+  label = 'BRIGHT FUTURE',
+}) => {
   return (
-    <div className="min-h-screen bx-ambient-canvas text-[#F5F5F5] flex flex-col items-center justify-center p-6">
-      <div className="liquid-glass-floating bx-modal-enter rounded-3xl px-10 py-10 flex flex-col items-center gap-5 max-w-xs w-full">
-        <div className="neu-inset rounded-2xl p-3 flex items-center justify-center">
-          <BalixaLogo size={64} />
+    <div className="min-h-screen bx-ambient-canvas text-[#252A32] flex flex-col items-center justify-center p-6">
+      <div className="neu-card-static bx-modal-enter rounded-3xl px-9 py-10 flex flex-col items-center gap-5 max-w-sm w-full">
+        <div className="neu-inset rounded-2xl p-2.5 flex items-center justify-center">
+          <InstituteLogo size={68} />
         </div>
-        <div className="text-center space-y-1.5">
-          <p className="font-display text-lg font-semibold tracking-[0.26em] text-white">{label}</p>
-          <p className="text-[11px] tracking-[0.3em] text-[#BFC3C9]">CREATE • LEARN • INNOVATE</p>
+        <div className="text-center space-y-1">
+          <p className="font-display text-base sm:text-lg font-bold tracking-[0.14em] text-[#142B50] uppercase">
+            {label}
+          </p>
+          <p className="text-xs font-medium text-[#747B86]">
+            Computer Training Centre · Contact 9992369151
+          </p>
         </div>
-        <div className="w-44 h-1.5 rounded-full neu-progress-track overflow-hidden">
+        <div className="w-48 h-1.5 rounded-full neu-progress-track overflow-hidden">
           <div className="h-full w-2/3 rounded-full neu-progress-fill" />
         </div>
       </div>

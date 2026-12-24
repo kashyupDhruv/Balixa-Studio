@@ -1,3 +1,5 @@
+import { dispatchFirestoreApi } from './firebase/firestoreApi';
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -9,7 +11,7 @@ export class ApiError extends Error {
   }
 }
 
-const SESSION_TOKEN_KEY = 'balixa_session_token';
+const SESSION_TOKEN_KEY = 'bfctc_session_token';
 
 function readStoredToken(): string | null {
   try {
@@ -62,6 +64,13 @@ export async function apiJson<T = unknown>(
   url: string,
   options: RequestInit & { token?: string | null } = {}
 ): Promise<T> {
+  if (url.startsWith('/api/')) {
+    const fsResult = await dispatchFirestoreApi(url, options);
+    if (fsResult.handled) {
+      return fsResult.data as T;
+    }
+  }
+
   const headers = new Headers(options.headers || {});
   const token = options.token !== undefined ? options.token : getAuthToken();
   if (token) {
@@ -90,8 +99,15 @@ export async function apiBlob(
   url: string,
   tokenOverride?: string | null
 ): Promise<{ blob: Blob; contentType: string; filename: string | null }> {
+  if (url.startsWith('/api/')) {
+    const fsResult = await dispatchFirestoreApi(url, { method: 'GET' });
+    if (fsResult.handled && fsResult.blob) {
+      return fsResult.blob;
+    }
+  }
+
   const headers = new Headers();
-  const token = tokenOverride !== undefined ? tokenOverride : inMemoryAuthToken;
+  const token = tokenOverride !== undefined ? tokenOverride : getAuthToken();
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }

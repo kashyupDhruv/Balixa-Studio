@@ -128,10 +128,33 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
         apiJson<{ students: AdminStudentLite[] }>('/api/admin/students'),
         apiJson<{ courses: AdminCourseModulesLite[] }>('/api/admin/courses'),
       ]);
-      setData(dashRes);
-      setAnnouncements(annRes.announcements);
-      setStudents(stuRes.students);
-      setAdminCourses(crsRes.courses);
+      const rawCounts = (dashRes?.counts || {}) as Partial<CmsDashboardPayload['counts']>;
+      setData({
+        contentRevision: Number(dashRes?.contentRevision ?? 1),
+        counts: {
+          totalCourses: Number(rawCounts.totalCourses ?? 0),
+          activeCourses: Number(rawCounts.activeCourses ?? 0),
+          totalModules: Number(rawCounts.totalModules ?? 0),
+          totalLessons: Number(rawCounts.totalLessons ?? 0),
+          publishedLessons: Number(rawCounts.publishedLessons ?? 0),
+          draftItems: Number(rawCounts.draftItems ?? 0),
+          scheduledItems: Number(rawCounts.scheduledItems ?? 0),
+          archivedItems: Number(rawCounts.archivedItems ?? 0),
+          pendingExamResults: Number(rawCounts.pendingExamResults ?? 0),
+          failedOperations: Number(rawCounts.failedOperations ?? 0),
+        },
+        courseCompleteness: Array.isArray(dashRes?.courseCompleteness) ? dashRes.courseCompleteness : [],
+        recentVersions: Array.isArray(dashRes?.recentVersions) ? dashRes.recentVersions : [],
+        scheduledQueue: Array.isArray(dashRes?.scheduledQueue) ? dashRes.scheduledQueue : [],
+        operationLogs: Array.isArray(dashRes?.operationLogs) ? dashRes.operationLogs : [],
+      });
+      setAnnouncements(Array.isArray(annRes?.announcements) ? annRes.announcements : []);
+      setStudents(Array.isArray(stuRes?.students) ? stuRes.students : []);
+      setAdminCourses(
+        Array.isArray(crsRes?.courses)
+          ? crsRes.courses.map((c) => ({ ...c, modules: Array.isArray(c?.modules) ? c.modules : [] }))
+          : []
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to load CMS hub.', 'err');
     } finally {
@@ -209,22 +232,22 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
 
   return (
     <div className="space-y-6 bx-panel-enter">
-      <div className="liquid-glass rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bf-bento-royal rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-white">
         <div>
-          <p className="text-xs font-mono text-[#BFC3C9]">
+          <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#D6AD55]">
             CENTRAL CONTENT COMMAND · LIVE REVISION #{data.contentRevision}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
-            CMS Control Hub & Announcements
+            CMS Control Hub &amp; Announcements
           </h1>
-          <p className="text-sm text-[#BFC3C9] mt-1">
+          <p className="text-sm text-white/80 mt-1">
             Monitor curriculum completeness, publish scheduled releases, roll back content versions, and dispatch targeted live updates.
           </p>
         </div>
         <button
           type="button"
           onClick={onNavigateToCourse}
-          className="neu-btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold shrink-0"
+          className="neu-btn-gold inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold shrink-0"
         >
           <BookOpen className="w-4 h-4" aria-hidden="true" />
           Open Course Builder
@@ -245,10 +268,10 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
           return (
             <div key={kpi.label} className="neu-card rounded-2xl p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-[#BFC3C9]">{kpi.label}</span>
-                <Icon className="w-4 h-4 text-[#F5F5F5]" aria-hidden="true" />
+                <span className="text-[11px] text-[#747B86] font-medium">{kpi.label}</span>
+                <Icon className="w-4 h-4 text-[#142B50]" aria-hidden="true" />
               </div>
-              <p className="font-mono text-xl font-bold text-white tabular-nums">{kpi.value}</p>
+              <p className="font-mono text-xl font-bold text-[#142B50] tabular-nums">{kpi.value}</p>
             </div>
           );
         })}
@@ -256,15 +279,15 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
 
       {/* Course Completeness Matrix */}
       <section className="neu-card-static rounded-3xl p-6 space-y-4">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="font-display text-lg font-semibold text-white">Curriculum Completeness Matrix</h2>
-            <p className="text-xs text-[#BFC3C9]">
+            <h2 className="font-display text-lg font-bold text-[#142B50]">Curriculum Completeness Matrix</h2>
+            <p className="text-xs text-[#747B86]">
               Tracks published modules, lessons, handwritten notebooks, roadmap stages, assessments, labs, and project briefs per course.
             </p>
           </div>
           {data.counts.pendingExamResults > 0 && (
-            <span className="px-3 py-1 rounded-xl bg-white/10 border border-white/20 text-xs font-mono text-white">
+            <span className="px-3 py-1 rounded-xl bg-amber-50 border border-amber-200 text-xs font-mono font-semibold text-amber-800">
               {data.counts.pendingExamResults} exam(s) with withheld results
             </span>
           )}
@@ -273,30 +296,30 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-white/10 text-[#BFC3C9] font-mono text-[11px]">
-                <th className="py-2 pr-4">Course</th>
-                <th className="py-2 pr-3">Modules</th>
-                <th className="py-2 pr-3">Lessons</th>
-                <th className="py-2 pr-3">Notes</th>
-                <th className="py-2 pr-3">Roadmap</th>
-                <th className="py-2 pr-3">Exams</th>
-                <th className="py-2 pr-3">Labs</th>
-                <th className="py-2 pr-3">Briefs</th>
-                <th className="py-2 text-right">Readiness</th>
+              <tr className="border-b border-[#DDE1EA] bg-[#F1F2F6] text-[#747B86] font-mono text-[11px]">
+                <th className="py-2.5 px-3 font-semibold rounded-tl-xl">Course</th>
+                <th className="py-2.5 px-3 font-semibold">Modules</th>
+                <th className="py-2.5 px-3 font-semibold">Lessons</th>
+                <th className="py-2.5 px-3 font-semibold">Notes</th>
+                <th className="py-2.5 px-3 font-semibold">Roadmap</th>
+                <th className="py-2.5 px-3 font-semibold">Exams</th>
+                <th className="py-2.5 px-3 font-semibold">Labs</th>
+                <th className="py-2.5 px-3 font-semibold">Briefs</th>
+                <th className="py-2.5 px-3 font-semibold text-right rounded-tr-xl">Readiness</th>
               </tr>
             </thead>
             <tbody>
               {data.courseCompleteness.map((c) => (
-                <tr key={c.id} className="border-b border-white/5 last:border-b-0">
-                  <td className="py-2.5 pr-4 font-semibold text-white">{c.title}</td>
-                  <td className="py-2.5 pr-3 font-mono text-[#F5F5F5] tabular-nums">{c.modules}</td>
-                  <td className="py-2.5 pr-3 font-mono text-[#F5F5F5] tabular-nums">{c.lessons}</td>
-                  <td className="py-2.5 pr-3 font-mono text-[#F5F5F5] tabular-nums">{c.notes}</td>
-                  <td className="py-2.5 pr-3 font-mono text-[#F5F5F5] tabular-nums">{c.roadmapStages}</td>
-                  <td className="py-2.5 pr-3 font-mono text-[#F5F5F5] tabular-nums">{c.assessments}</td>
-                  <td className="py-2.5 pr-3 font-mono text-[#F5F5F5] tabular-nums">{c.exercises}</td>
-                  <td className="py-2.5 pr-3 font-mono text-[#F5F5F5] tabular-nums">{c.projectBriefs}</td>
-                  <td className="py-2.5 text-right font-mono text-white font-bold tabular-nums">
+                <tr key={c.id} className="border-b border-[#DDE1EA] last:border-b-0">
+                  <td className="py-2.5 px-3 font-semibold text-[#142B50]">{c.title}</td>
+                  <td className="py-2.5 px-3 font-mono text-[#252A32] tabular-nums">{c.modules}</td>
+                  <td className="py-2.5 px-3 font-mono text-[#252A32] tabular-nums">{c.lessons}</td>
+                  <td className="py-2.5 px-3 font-mono text-[#252A32] tabular-nums">{c.notes}</td>
+                  <td className="py-2.5 px-3 font-mono text-[#252A32] tabular-nums">{c.roadmapStages}</td>
+                  <td className="py-2.5 px-3 font-mono text-[#252A32] tabular-nums">{c.assessments}</td>
+                  <td className="py-2.5 px-3 font-mono text-[#252A32] tabular-nums">{c.exercises}</td>
+                  <td className="py-2.5 px-3 font-mono text-[#252A32] tabular-nums">{c.projectBriefs}</td>
+                  <td className="py-2.5 px-3 text-right font-mono text-[#142B50] font-bold tabular-nums">
                     {c.completenessPct}%
                   </td>
                 </tr>
@@ -310,14 +333,14 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <section className="lg:col-span-7 neu-card-static rounded-3xl p-6 space-y-4">
           <div className="flex items-center gap-2">
-            <Megaphone className="w-4 h-4 text-white" aria-hidden="true" />
-            <h2 className="font-display text-lg font-semibold text-white">Targeted Student Announcements</h2>
+            <Megaphone className="w-4 h-4 text-[#142B50]" aria-hidden="true" />
+            <h2 className="font-display text-lg font-bold text-[#142B50]">Targeted Student Announcements</h2>
           </div>
 
           <form onSubmit={handleSendAnnouncement} className="neu-inset rounded-2xl p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <div className="sm:col-span-8">
-                <label className="block text-[11px] text-[#BFC3C9] mb-1">Announcement Headline</label>
+                <label className="block text-[11px] font-semibold text-[#142B50] mb-1">Announcement Headline</label>
                 <input
                   type="text"
                   required
@@ -328,7 +351,7 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
                 />
               </div>
               <div className="sm:col-span-4">
-                <label className="block text-[11px] text-[#BFC3C9] mb-1">Badge Label</label>
+                <label className="block text-[11px] font-semibold text-[#142B50] mb-1">Badge Label</label>
                 <select
                   value={annBadge}
                   onChange={(e) => setAnnBadge(e.target.value as AnnouncementItem['badge_label'])}
@@ -345,7 +368,7 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
-                <label className="block text-[11px] text-[#BFC3C9] mb-1">Audience Scope</label>
+                <label className="block text-[11px] font-semibold text-[#142B50] mb-1">Audience Scope</label>
                 <select
                   value={annAudience}
                   onChange={(e) => setAnnAudience(e.target.value as AnnouncementItem['audience_type'])}
@@ -360,7 +383,7 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
 
               {(annAudience === 'course' || annAudience === 'module') && (
                 <div>
-                  <label className="block text-[11px] text-[#BFC3C9] mb-1">Course</label>
+                  <label className="block text-[11px] font-semibold text-[#142B50] mb-1">Course</label>
                   <select
                     required
                     value={annCourseId}
@@ -371,7 +394,7 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
                     className="neu-input w-full px-3 py-2 rounded-xl text-xs"
                   >
                     <option value="">Select course...</option>
-                    {courses.map((c) => (
+                    {(Array.isArray(courses) ? courses : []).map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title}
                       </option>
@@ -382,7 +405,7 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
 
               {annAudience === 'module' && selectedCourseObj && (
                 <div>
-                  <label className="block text-[11px] text-[#BFC3C9] mb-1">Module</label>
+                  <label className="block text-[11px] font-semibold text-[#142B50] mb-1">Module</label>
                   <select
                     required
                     value={annModuleId}
@@ -390,7 +413,7 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
                     className="neu-input w-full px-3 py-2 rounded-xl text-xs"
                   >
                     <option value="">Select module...</option>
-                    {selectedCourseObj.modules.map((m) => (
+                    {(Array.isArray(selectedCourseObj.modules) ? selectedCourseObj.modules : []).map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.title}
                       </option>
@@ -402,7 +425,7 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
 
             {annAudience === 'students' && (
               <div className="space-y-1.5">
-                <p className="text-[11px] text-[#BFC3C9]">Select Active Student Recipients</p>
+                <p className="text-[11px] font-semibold text-[#142B50]">Select Active Student Recipients</p>
                 <div className="max-h-28 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
                   {students
                     .filter((s) => s.status === 'active' && !s.isExpired)
@@ -411,7 +434,7 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
                       return (
                         <label
                           key={s.id}
-                          className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04] text-[11px] text-white cursor-pointer"
+                          className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-[#DDE1EA] text-[11px] text-[#142B50] cursor-pointer"
                         >
                           <input
                             type="checkbox"
@@ -421,9 +444,9 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
                                 checked ? prev.filter((id) => id !== s.id) : [...prev, s.id]
                               )
                             }
-                            className="accent-white"
+                            className="accent-[#142B50]"
                           />
-                          <span className="truncate">
+                          <span className="truncate font-medium">
                             {s.student_id} · {s.full_name}
                           </span>
                         </label>
@@ -434,7 +457,7 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
             )}
 
             <div>
-              <label className="block text-[11px] text-[#BFC3C9] mb-1">Message</label>
+              <label className="block text-[11px] font-semibold text-[#142B50] mb-1">Message</label>
               <textarea
                 rows={3}
                 required
@@ -462,22 +485,22 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
               <div key={a.id} className="neu-inset rounded-xl px-4 py-3 flex items-start justify-between gap-3 text-xs">
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-white text-black font-mono text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded bg-[#142B50] text-white font-mono text-[10px] font-bold">
                       {a.badge_label}
                     </span>
-                    <span className="font-semibold text-white">{a.title}</span>
-                    <span className="font-mono text-[10px] text-[#8E939B] uppercase">
+                    <span className="font-semibold text-[#142B50]">{a.title}</span>
+                    <span className="font-mono text-[10px] text-[#747B86] uppercase">
                       {a.audience_type}
                       {a.course_title ? ` · ${a.course_title}` : ''}
                     </span>
                   </div>
-                  <p className="text-[#BFC3C9]">{a.message}</p>
+                  <p className="text-[#252A32]">{a.message}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleDeleteAnnouncement(a.id)}
                   aria-label={`Delete announcement ${a.title}`}
-                  className="text-red-300 hover:text-red-200 p-1 shrink-0"
+                  className="text-red-700 hover:text-red-800 p-1 shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -489,14 +512,14 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
         {/* Scheduled Publishing Queue */}
         <section className="lg:col-span-5 neu-card-static rounded-3xl p-6 space-y-4">
           <div className="flex items-center gap-2">
-            <BellRing className="w-4 h-4 text-white" aria-hidden="true" />
-            <h2 className="font-display text-lg font-semibold text-white">
+            <BellRing className="w-4 h-4 text-[#142B50]" aria-hidden="true" />
+            <h2 className="font-display text-lg font-bold text-[#142B50]">
               Scheduled Publishing Queue ({data.scheduledQueue.length})
             </h2>
           </div>
 
           {data.scheduledQueue.length === 0 ? (
-            <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#8E939B]">
+            <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#747B86]">
               No items scheduled for future release. Schedule lessons, notebooks, roadmap stages, or exams inside Course Builder.
             </div>
           ) : (
@@ -507,10 +530,10 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
                   className="neu-inset rounded-2xl p-3.5 flex items-center justify-between gap-3 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="font-mono text-[10px] uppercase text-[#BFC3C9]">
+                    <p className="font-mono text-[10px] uppercase text-[#747B86]">
                       {item.entity_type.replace('_', ' ')} · Releases {formatDateShort(item.scheduled_at)}
                     </p>
-                    <p className="font-semibold text-white truncate mt-0.5">{item.title}</p>
+                    <p className="font-semibold text-[#142B50] truncate mt-0.5">{item.title}</p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -541,12 +564,12 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
           )}
 
           {/* Failed / Content Operation Logs */}
-          <div className="pt-3 border-t border-white/10 space-y-2.5">
-            <h3 className="text-xs font-mono uppercase tracking-[0.15em] text-[#BFC3C9]">
-              Recent Content Operations & Upload Logs
+          <div className="pt-3 border-t border-[#DDE1EA] space-y-2.5">
+            <h3 className="text-xs font-mono uppercase tracking-[0.15em] text-[#747B86] font-semibold">
+              Recent Content Operations &amp; Upload Logs
             </h3>
             {data.operationLogs.length === 0 ? (
-              <p className="text-xs text-[#8E939B]">No content operations recorded yet.</p>
+              <p className="text-xs text-[#747B86]">No content operations recorded yet.</p>
             ) : (
               <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
                 {data.operationLogs.map((op) => (
@@ -554,14 +577,14 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
                     <div className="min-w-0">
                       <span
                         className={`font-mono font-bold mr-2 ${
-                          op.status === 'failed' ? 'text-red-300' : 'text-white'
+                          op.status === 'failed' ? 'text-red-700' : 'text-[#142B50]'
                         }`}
                       >
                         [{op.status.toUpperCase()}]
                       </span>
-                      <span className="text-[#F5F5F5]">{op.message}</span>
+                      <span className="text-[#252A32]">{op.message}</span>
                     </div>
-                    <span className="font-mono text-[#8E939B] shrink-0">{formatDateShort(op.created_at)}</span>
+                    <span className="font-mono text-[#747B86] shrink-0">{formatDateShort(op.created_at)}</span>
                   </div>
                 ))}
               </div>
@@ -573,36 +596,36 @@ export const AdminContentHubView: React.FC<AdminContentHubViewProps> = ({
       {/* Recent Content Versions & Rollback Table */}
       <section className="liquid-glass rounded-3xl p-6 space-y-4">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="font-display text-lg font-semibold text-white">
-            Recent Content Revisions & Rollback Audit
+          <h2 className="font-display text-lg font-bold text-[#142B50]">
+            Recent Content Revisions &amp; Rollback Audit
           </h2>
         </div>
         {data.recentVersions.length === 0 ? (
-          <p className="text-xs text-[#8E939B]">No content edits logged yet.</p>
+          <p className="text-xs text-[#747B86]">No content edits logged yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-white/10 text-[#BFC3C9] font-mono text-[11px]">
-                  <th className="py-2 pr-4">Entity</th>
-                  <th className="py-2 pr-4">Title</th>
-                  <th className="py-2 pr-3">Version</th>
-                  <th className="py-2 pr-4">Change Summary</th>
-                  <th className="py-2 pr-4">Author</th>
-                  <th className="py-2 text-right">History</th>
+                <tr className="border-b border-[#DDE1EA] bg-[#F1F2F6] text-[#747B86] font-mono text-[11px]">
+                  <th className="py-2.5 px-3 font-semibold rounded-tl-xl">Entity</th>
+                  <th className="py-2.5 px-3 font-semibold">Title</th>
+                  <th className="py-2.5 px-3 font-semibold">Version</th>
+                  <th className="py-2.5 px-3 font-semibold">Change Summary</th>
+                  <th className="py-2.5 px-3 font-semibold">Author</th>
+                  <th className="py-2.5 px-3 font-semibold text-right rounded-tr-xl">History</th>
                 </tr>
               </thead>
               <tbody>
                 {data.recentVersions.map((v) => (
-                  <tr key={v.id} className="border-b border-white/5 last:border-b-0">
-                    <td className="py-2.5 pr-4 font-mono text-[11px] uppercase text-[#BFC3C9]">
+                  <tr key={v.id} className="border-b border-[#DDE1EA] last:border-b-0">
+                    <td className="py-2.5 px-3 font-mono text-[11px] uppercase text-[#747B86]">
                       {v.entity_type.replace('_', ' ')}#{v.entity_id}
                     </td>
-                    <td className="py-2.5 pr-4 font-medium text-white">{v.title}</td>
-                    <td className="py-2.5 pr-3 font-mono text-white">v{v.version_number}</td>
-                    <td className="py-2.5 pr-4 text-[#BFC3C9]">{v.change_summary}</td>
-                    <td className="py-2.5 pr-4 text-[#8E939B]">{v.created_by}</td>
-                    <td className="py-2.5 text-right">
+                    <td className="py-2.5 px-3 font-semibold text-[#142B50]">{v.title}</td>
+                    <td className="py-2.5 px-3 font-mono font-semibold text-[#142B50]">v{v.version_number}</td>
+                    <td className="py-2.5 px-3 text-[#252A32]">{v.change_summary}</td>
+                    <td className="py-2.5 px-3 text-[#747B86]">{v.created_by}</td>
+                    <td className="py-2.5 px-3 text-right">
                       <button
                         type="button"
                         onClick={() =>

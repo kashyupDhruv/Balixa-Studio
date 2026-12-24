@@ -139,7 +139,15 @@ export function getPrivateStorageRoot(): string {
 export const PRIVATE_STORAGE_ROOT = getPrivateStorageRoot();
 
 export function ensureStorageDirs(): void {
-  const subdirs = ['payments', 'fee_screenshots', 'projects', 'notes', 'lesson_attachments'] as const;
+  const subdirs = [
+    'payments',
+    'fee_screenshots',
+    'projects',
+    'notes',
+    'lesson_attachments',
+    'student_photos',
+    'gallery',
+  ] as const;
   const activeRoot = getPrivateStorageRoot();
   fs.mkdirSync(activeRoot, { recursive: true });
   for (const dir of subdirs) {
@@ -166,7 +174,7 @@ export function ensureStorageDirs(): void {
 }
 
 export function resolvePrivateStoragePath(
-  subDir: 'payments' | 'fee_screenshots' | 'projects' | 'notes' | 'lesson_attachments',
+  subDir: 'payments' | 'fee_screenshots' | 'projects' | 'notes' | 'lesson_attachments' | 'student_photos' | 'gallery',
   filename: string
 ): string {
   const baseDir = path.resolve(getPrivateStorageRoot(), subDir);
@@ -175,6 +183,23 @@ export function resolvePrivateStoragePath(
     throw new Error('Invalid storage path traversal attempt');
   }
   return resolved;
+}
+
+export function verifyRazorpaySignature(
+  payload: string,
+  providedSignature: string,
+  secret: string
+): boolean {
+  if (!payload || !providedSignature || !secret) return false;
+  try {
+    const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+    const a = Buffer.from(providedSignature.trim(), 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
 }
 
 const rateBuckets = new Map<string, number[]>();

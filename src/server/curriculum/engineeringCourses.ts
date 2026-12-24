@@ -1,7 +1,7 @@
 import type { CourseCurriculumBundle } from './types';
 
 const DISCLAIMER =
-  'Educational guidance only. Outcomes depend on individual practice, portfolio quality, and market conditions; BALIXA STUDIO does not guarantee employment or specific salary figures.';
+  'Educational guidance only. Outcomes depend on individual practice, portfolio quality, and market conditions; Bright Future Computer Training Centre does not guarantee employment or specific salary figures.';
 
 export const ENGINEERING_COURSES: CourseCurriculumBundle[] = [
   // =====================================================================

@@ -8,6 +8,9 @@ import type {
   UserRole,
 } from './types';
 
+export const INSTITUTE_NAME = 'Bright Future Computer Training Centre';
+export const INSTITUTE_CONTACT_PHONE = '9992369151';
+
 export const CORE_COURSE_TITLES = [
   'Programming & Logic',
   'Web Designing',
@@ -19,8 +22,62 @@ export const CORE_COURSE_TITLES = [
   '3D Animation',
 ] as const;
 
+export const INITIAL_COURSE_DURATIONS_BY_SLUG: Record<string, string> = {
+  'programming-and-logic': '6 months',
+  'web-designing': '6 months',
+  'web-development': '9 months',
+  'full-stack-development': '12 months',
+  'artificial-intelligence-ai': '9 months',
+  'cyber-security': '18 months',
+  'video-editing': '6 months',
+  '3d-animation': '6 months',
+};
+
+export const INITIAL_ADDITIONAL_COURSES = [
+  {
+    slug: 'cca',
+    title: 'CCA (Certificate in Computer Applications)',
+    duration_text: '3 months',
+    eligibility: 'Basic literacy / school students / beginners',
+    short_description: 'Fundamental computer literacy, Windows file systems, office productivity documents, spreadsheets, and safe internet workflows.',
+    syllabus_highlights: ['Computer Fundamentals & OS', 'Word Processing & Formatting', 'Spreadsheets & Formulas', 'Presentations & Internet Safety'],
+  },
+  {
+    slug: 'dca',
+    title: 'DCA (Diploma in Computer Applications)',
+    duration_text: '6 months',
+    eligibility: '10th / 12th pass or beginners seeking practical office & computing skills',
+    short_description: 'Structured six-month diploma spanning computer architecture, office automation suites, relational databases, and introductory web tools.',
+    syllabus_highlights: ['Operating Systems & Hardware Basics', 'MS Office & LibreOffice Productivity', 'Database Fundamentals & SQL Intro', 'Internet, Email & Digital Documentation'],
+  },
+  {
+    slug: 'tally-with-gst',
+    title: 'Tally with GST',
+    duration_text: '3 months',
+    eligibility: 'Commerce learners, accounts assistants, and business owners',
+    short_description: 'Practical computerized accounting, vouchers, inventory control, ledger reconciliation, TDS basics, and GST billing workflows.',
+    syllabus_highlights: ['Accounting Principles & Ledgers', 'Voucher Entry & Inventory Control', 'GST Billing, Returns & Input Credit', 'Payroll, Banking & Financial Statements'],
+  },
+  {
+    slug: 'adca',
+    title: 'ADCA (Advanced Diploma in Computer Applications)',
+    duration_text: '12 months',
+    eligibility: '10th / 12th pass learners aiming for full career-oriented computer training',
+    short_description: 'Comprehensive one-year diploma covering computing foundations, accounting tools, desktop publishing, web basics, and practical lab projects.',
+    syllabus_highlights: ['Complete DCA & Office Automation', 'Tally Prime & Accounting Workflows', 'Desktop Publishing & Graphic Layout', 'Web Design Basics & Programming Intro'],
+  },
+  {
+    slug: 'aditsm',
+    title: 'ADITSM (Advanced Diploma in IT & Systems Management)',
+    duration_text: '12 months',
+    eligibility: 'Students pursuing IT support, hardware networking, and systems administration',
+    short_description: 'Applied hardware troubleshooting, operating system administration, LAN networking, security hygiene, and systems management lab work.',
+    syllabus_highlights: ['PC Hardware Assembly & Diagnostics', 'Windows & Linux Systems Administration', 'Networking Protocols & Switching Basics', 'System Security & Backup Operations'],
+  },
+] as const;
+
 export const DEFAULT_UPI_ID = '8447078126@fam';
-export const DEFAULT_UPI_PAYEE = 'BALIXA STUDIO';
+export const DEFAULT_UPI_PAYEE = INSTITUTE_NAME;
 export const STANDARD_NOTE_PRICE_INR = 100;
 export const BUNDLE_DISCOUNT_RATE = 0.2;
 
@@ -1202,6 +1259,114 @@ export function validateAndNormalizeImportRows(params: {
     };
   });
 }
+
+export function normalizeEnquiryMobile(raw: string): string {
+  return raw.replace(/[^\d]/g, '').slice(-10);
+}
+
+export function formatStudentIdCode(prefix: string, year: number, sequenceNumber: number): string {
+  const cleanPrefix = (prefix || 'BF').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'BF';
+  const safeSeq = Math.max(1, Math.floor(sequenceNumber));
+  return `${cleanPrefix}-${year}-${String(safeSeq).padStart(4, '0')}`;
+}
+
+export function formatAdmissionNumber(year: number, sequenceNumber: number): string {
+  const safeSeq = Math.max(1, Math.floor(sequenceNumber));
+  return `ADM-${year}-${String(safeSeq).padStart(4, '0')}`;
+}
+
+export function formatCertificateCode(year: number, sequenceNumber: number): string {
+  const safeSeq = Math.max(1, Math.floor(sequenceNumber));
+  return `BF-CERT-${year}-${String(safeSeq).padStart(4, '0')}`;
+}
+
+export function resolveIdCardDisplayStatus(params: {
+  status: string;
+  validUntil: string | null | undefined;
+  todayIso?: string;
+}): 'Valid' | 'Expired' | 'Revoked' {
+  const normalized = String(params.status || '').toLowerCase();
+  if (normalized === 'revoked' || normalized === 'reissued') {
+    return 'Revoked';
+  }
+  const todayStr = (params.todayIso || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  if (params.validUntil && params.validUntil.slice(0, 10) < todayStr) {
+    return 'Expired';
+  }
+  return 'Valid';
+}
+
+export function evaluateCertificateEligibility(params: {
+  completedLessons: number;
+  totalLessons: number;
+  attendancePct: number | null;
+  bestAssessmentScore: number | null;
+  minAttendancePct?: number;
+  minAssessmentScore?: number;
+}): {
+  eligible: boolean;
+  progressPct: number;
+  reasons: string[];
+} {
+  const total = Math.max(0, params.totalLessons);
+  const completed = Math.max(0, Math.min(total, params.completedLessons));
+  const progressPct = total === 0 ? 100 : Math.round((completed / total) * 100);
+  const reasons: string[] = [];
+
+  if (total > 0 && completed < total) {
+    reasons.push(`Complete all lessons (${completed}/${total} done).`);
+  }
+  const minAtt = params.minAttendancePct ?? 0;
+  if (minAtt > 0 && params.attendancePct !== null && params.attendancePct < minAtt) {
+    reasons.push(`Attendance ${params.attendancePct}% is below required ${minAtt}%.`);
+  }
+  const minScore = params.minAssessmentScore ?? 0;
+  if (minScore > 0 && (params.bestAssessmentScore === null || params.bestAssessmentScore < minScore)) {
+    reasons.push(`Assessment score (${params.bestAssessmentScore ?? 0}%) is below ${minScore}%.`);
+  }
+
+  return {
+    eligible: reasons.length === 0,
+    progressPct,
+    reasons,
+  };
+}
+
+export function computeAttendanceStats(
+  records: Array<{ status: string }>
+): {
+  total: number;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  percentage: number | null;
+} {
+  let present = 0;
+  let absent = 0;
+  let late = 0;
+  let excused = 0;
+  for (const r of records) {
+    if (r.status === 'present') present++;
+    else if (r.status === 'absent') absent++;
+    else if (r.status === 'late') late++;
+    else if (r.status === 'excused') excused++;
+  }
+  const total = present + absent + late + excused;
+  if (total === 0) {
+    return { total: 0, present: 0, absent: 0, late: 0, excused: 0, percentage: null };
+  }
+  const attendedUnits = present + late * 0.75 + excused * 0.5;
+  return {
+    total,
+    present,
+    absent,
+    late,
+    excused,
+    percentage: Math.round((attendedUnits / total) * 100),
+  };
+}
+
 
 
 

@@ -852,4 +852,240 @@ export interface RetainedFinancialRecordItem {
   deleted_at: string;
 }
 
+export interface AdditionalCourseItem {
+  id: number;
+  slug: string;
+  title: string;
+  short_description: string;
+  duration_text: string;
+  eligibility: string;
+  syllabus_highlights: string[];
+  fee_info: string;
+  sort_order: number;
+  is_published: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BranchItem {
+  id: number;
+  branch_code: string;
+  name: string;
+  city: string;
+  address: string;
+  contact_phone: string;
+  courses_summary: string;
+  timings: string;
+  status: 'active' | 'inactive';
+  is_public: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BatchItem {
+  id: number;
+  course_id: number;
+  course_title?: string;
+  branch_id: number | null;
+  branch_name?: string | null;
+  batch_code: string;
+  batch_name: string;
+  instructor_name: string;
+  schedule_text: string;
+  start_date: string;
+  end_date: string;
+  status: 'active' | 'completed' | 'archived';
+  student_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused';
+
+export interface StudentAttendanceRecord {
+  id: number;
+  course_id: number;
+  course_title?: string;
+  batch_id: number | null;
+  batch_name?: string | null;
+  student_id: number;
+  student_code?: string;
+  student_name?: string;
+  attendance_date: string;
+  status: AttendanceStatus;
+  remarks: string | null;
+  marked_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type IdCardTemplateKey = 'royal_gold' | 'white_navy' | 'minimal_premium';
+export type IdCardOrientation = 'horizontal' | 'vertical';
+export type IdCardStatus = 'valid' | 'revoked' | 'reissued';
+
+export interface StudentIdCardItem {
+  id: number;
+  student_id: number;
+  student_code?: string;
+  student_name?: string;
+  card_number: string;
+  verification_token: string;
+  template_key: IdCardTemplateKey;
+  orientation: IdCardOrientation;
+  issue_date: string;
+  valid_until: string;
+  primary_course_title: string;
+  batch_name: string;
+  admission_number: string;
+  emergency_contact: string;
+  has_photo?: boolean;
+  photo_url?: string | null;
+  status: IdCardStatus;
+  display_status?: 'Valid' | 'Expired' | 'Revoked';
+  revoked_reason: string | null;
+  generated_by: string;
+  revoked_by: string | null;
+  revoked_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicStudentCardVerification {
+  valid: boolean;
+  institute_name: string;
+  contact_phone: string;
+  student_name: string;
+  student_id: string;
+  primary_course: string;
+  issue_date: string;
+  valid_until: string;
+  status: 'Valid' | 'Expired' | 'Revoked';
+  revoked_reason: string | null;
+  card_number: string;
+}
+
+export interface CertificateItem {
+  id: number;
+  certificate_code: string;
+  verification_token: string;
+  student_id: number;
+  course_id: number;
+  student_name_snapshot: string;
+  student_code_snapshot: string;
+  course_title_snapshot: string;
+  issue_date: string;
+  grade_remark: string;
+  status: 'valid' | 'revoked';
+  revoked_reason: string | null;
+  issued_by: string;
+  revoked_by: string | null;
+  revoked_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicCertificateVerification {
+  found: boolean;
+  institute_name: string;
+  certificate_code: string;
+  student_name: string;
+  student_id: string;
+  course_name: string;
+  issue_date: string;
+  grade_remark: string;
+  status: 'Valid' | 'Revoked';
+  revoked_reason: string | null;
+}
+
+export type AdmissionEnquiryStatus =
+  | 'New'
+  | 'Contacted'
+  | 'Interested'
+  | 'Follow-up Required'
+  | 'Admitted'
+  | 'Not Interested';
+
+export interface AdmissionEnquiryItem {
+  id: number;
+  student_name: string;
+  mobile: string;
+  email: string | null;
+  interested_course: string;
+  preferred_branch: string;
+  preferred_batch: string;
+  qualification: string;
+  message: string;
+  status: AdmissionEnquiryStatus;
+  assigned_to: string;
+  follow_up_notes: string;
+  is_duplicate: number;
+  converted_student_id: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FranchiseInquiryItem {
+  id: number;
+  applicant_name: string;
+  organization_name: string;
+  mobile: string;
+  email: string | null;
+  city: string;
+  state: string;
+  experience: string;
+  message: string;
+  status: 'New' | 'Contacted' | 'Under Review' | 'Approved' | 'Closed';
+  admin_notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GalleryItem {
+  id: number;
+  title: string;
+  category: 'Institute' | 'Classroom' | 'Lab' | 'Events' | 'Student Activities' | 'Approved Projects';
+  caption: string;
+  image_url: string;
+  is_published: number;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface FacultyProfileItem {
+  id: string;
+  name: string;
+  designation: string;
+  specialization: string;
+  bio: string;
+}
+
+export interface InstituteAchievementItem {
+  id: string;
+  title: string;
+  year: string;
+  description: string;
+}
+
+export interface InstituteSiteConfig {
+  institute_name: string;
+  tagline: string;
+  contact_phone: string;
+  student_id_prefix: string;
+  about_intro: string;
+  vision: string;
+  mission: string;
+  teaching_methodology: string;
+  infrastructure: string;
+  training_approach: string;
+  faculty: FacultyProfileItem[];
+  achievements: InstituteAchievementItem[];
+  franchise_enabled: boolean;
+  franchise_intro: string;
+  franchise_benefits: string[];
+  franchise_requirements: string[];
+  stats_display_note: string;
+  razorpay_enabled: boolean;
+  razorpay_key_id: string;
+}
+
 

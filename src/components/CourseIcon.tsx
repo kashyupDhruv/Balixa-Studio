@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  BookOpen,
   Box,
   Brain,
   Code2,
@@ -9,7 +10,22 @@ import {
   Layers,
   Layout,
   Shield,
+  Terminal,
 } from 'lucide-react';
+
+export const COURSE_ICON_OPTIONS: Array<{ key: string; label: string }> = [
+  { key: 'code', label: 'Code' },
+  { key: 'cpu', label: 'Programming / Logic' },
+  { key: 'layout', label: 'Web Design' },
+  { key: 'globe', label: 'Web Development' },
+  { key: 'layers', label: 'Full Stack' },
+  { key: 'brain', label: 'Artificial Intelligence' },
+  { key: 'shield', label: 'Cyber Security' },
+  { key: 'film', label: 'Video Editing' },
+  { key: 'box', label: '3D Animation' },
+  { key: 'book', label: 'Office / Diploma' },
+  { key: 'terminal', label: 'Systems / CLI' },
+];
 
 export const CourseIcon: React.FC<{ iconKey: string; className?: string }> = ({
   iconKey,
@@ -32,6 +48,10 @@ export const CourseIcon: React.FC<{ iconKey: string; className?: string }> = ({
       return <Film className={className} aria-hidden="true" />;
     case 'box':
       return <Box className={className} aria-hidden="true" />;
+    case 'book':
+      return <BookOpen className={className} aria-hidden="true" />;
+    case 'terminal':
+      return <Terminal className={className} aria-hidden="true" />;
     default:
       return <Code2 className={className} aria-hidden="true" />;
   }

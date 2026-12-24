@@ -16,13 +16,16 @@ import {
   X,
 } from 'lucide-react';
 import { apiBlob, apiJson, formatDateShort } from '../../lib/api';
+import { ensureArray, normalizeAdminStudentRow } from '../../shared/normalizers';
 import type {
   CourseItem,
   RetainedFinancialRecordItem,
   StudentImportBatchItem,
 } from '../../shared/types';
+import { ErrorBoundary } from '../ErrorBoundary';
 import { ModalPortal } from '../ModalPortal';
 import { BulkStudentImportModal } from './BulkStudentImportModal';
+import { CourseMultiSelectPicker } from './CourseMultiSelectPicker';
 import { StudentDeleteConfirmModal, StudentProfileModal } from './StudentProfileAndDeleteModals';
 
 export interface AdminStudentRow {
@@ -42,6 +45,16 @@ export interface AdminStudentRow {
   isArchived?: boolean;
   last_login_at: string | null;
   assignedCourseIds: number[];
+  assignedCourses?: Array<{
+    id: number;
+    title: string;
+    slug?: string;
+    estimated_duration?: string;
+    batch_name?: string;
+    enrollment_status?: string;
+    course_start_date?: string;
+    expected_completion_date?: string;
+  }>;
   completedLessons: number;
   totalLessons: number;
   progressPct: number;
@@ -66,6 +79,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
   const [subTab, setSubTab] = useState<StudentsSubTab>('directory');
   const [students, setStudents] = useState<AdminStudentRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'expired' | 'inactive' | 'archived'>('all');
   const [courseFilter, setCourseFilter] = useState<string>('');
@@ -102,6 +116,12 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
   const [notes, setNotes] = useState('');
   const [status, setStatus] = useState<'active' | 'inactive'>('active');
   const [assignedCourseIds, setAssignedCourseIds] = useState<number[]>([]);
+  const [batchName, setBatchName] = useState('');
+  const [courseStartDate, setCourseStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [expectedCompletionDate, setExpectedCompletionDate] = useState(() =>
+    new Date(Date.now() + 365 * 86400_000).toISOString().slice(0, 10)
+  );
+  const [loadingEnrollments, setLoadingEnrollments] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formErr, setFormErr] = useState<string | null>(null);
 
@@ -112,12 +132,18 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
 
   const loadStudents = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const res = await apiJson<{ students: AdminStudentRow[] }>('/api/admin/students');
-      setStudents(res.students);
-      setSelectedIds((prev) => prev.filter((id) => res.students.some((s) => s.id === id)));
+      const res = await apiJson<{ students?: unknown[] }>('/api/admin/students');
+      const normalized = ensureArray(res?.students)
+        .map((row) => normalizeAdminStudentRow(row))
+        .filter((row): row is NonNullable<typeof row> => row !== null);
+      setStudents(normalized);
+      setSelectedIds((prev) => prev.filter((id) => normalized.some((s) => s.id === id)));
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to load students.', 'err');
+      const message = err instanceof Error ? err.message : 'Unable to load students.';
+      setLoadError(message);
+      onNotify(message, 'err');
     } finally {
       setLoading(false);
     }
@@ -126,8 +152,8 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
   const loadImportHistory = async () => {
     setHistoryLoading(true);
     try {
-      const res = await apiJson<{ history: StudentImportBatchItem[] }>('/api/admin/students/import/history');
-      setImportHistory(res.history);
+      const res = await apiJson<{ history?: StudentImportBatchItem[] }>('/api/admin/students/import/history');
+      setImportHistory(ensureArray<StudentImportBatchItem>(res?.history));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to load import history.', 'err');
     } finally {
@@ -138,10 +164,10 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
   const loadRetainedRecords = async () => {
     setRetainedLoading(true);
     try {
-      const res = await apiJson<{ records: RetainedFinancialRecordItem[] }>(
+      const res = await apiJson<{ records?: RetainedFinancialRecordItem[] }>(
         '/api/admin/students/retained-financial-records'
       );
-      setRetainedRecords(res.records);
+      setRetainedRecords(ensureArray<RetainedFinancialRecordItem>(res?.records));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to load retained financial records.', 'err');
     } finally {
@@ -160,7 +186,12 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subTab]);
 
-  const activeCourses = useMemo(() => courses.filter((c) => c.status === 'active'), [courses]);
+  const [liveCourseOptions, setLiveCourseOptions] = useState<CourseItem[]>([]);
+  const availableCourses = useMemo(
+    () => (liveCourseOptions.length > 0 ? liveCourseOptions : courses),
+    [liveCourseOptions, courses]
+  );
+  const activeCourses = useMemo(() => availableCourses.filter((c) => c.status === 'active'), [availableCourses]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -171,11 +202,11 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
       if (statusFilter === 'expired' && (!s.isExpired || isArchived)) return false;
       if (statusFilter === 'inactive' && (s.status !== 'inactive' || isArchived)) return false;
       if (statusFilter === 'archived' && !isArchived) return false;
-      if (courseIdNum && !s.assignedCourseIds.includes(courseIdNum)) return false;
+      if (courseIdNum && !ensureArray<number>(s.assignedCourseIds).includes(courseIdNum)) return false;
       if (!q) return true;
       return (
-        s.student_id.toLowerCase().includes(q) ||
-        s.full_name.toLowerCase().includes(q) ||
+        (s.student_id || '').toLowerCase().includes(q) ||
+        (s.full_name || '').toLowerCase().includes(q) ||
         (s.email || '').toLowerCase().includes(q) ||
         (s.phone || '').toLowerCase().includes(q)
       );
@@ -223,7 +254,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
     if (courseFilter) params.set('courseId', courseFilter);
     downloadFileFromApi(
       `/api/admin/students/export?${params.toString()}`,
-      `balixa_students_export.${format}`
+      `bright_future_students_export.${format}`
     );
   };
 
@@ -281,39 +312,73 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
     setPhone('');
     setTempPassword('');
     const today = new Date().toISOString().slice(0, 10);
+    const nextYear = new Date(Date.now() + 365 * 86400_000).toISOString().slice(0, 10);
     setValidFrom(today);
-    setValidUntil(new Date(Date.now() + 365 * 86400_000).toISOString().slice(0, 10));
+    setValidUntil(nextYear);
     setEnrollmentDate(today);
+    setBatchName('');
+    setCourseStartDate(today);
+    setExpectedCompletionDate(nextYear);
     setAddress('');
     setNotes('');
     setStatus('active');
     setAssignedCourseIds([]);
+    setLoadingEnrollments(false);
     setFormErr(null);
     setModalOpen(true);
   };
 
-  const openEdit = (s: AdminStudentRow) => {
+  const openEdit = async (s: AdminStudentRow) => {
     setEditing(s);
     setStudentId(s.student_id);
     setFullName(s.full_name);
     setEmail(s.email || '');
     setPhone(s.phone || '');
     setTempPassword('');
-    setValidFrom(s.valid_from.slice(0, 10));
-    setValidUntil(s.valid_until.slice(0, 10));
-    setEnrollmentDate(s.enrollment_date ? s.enrollment_date.slice(0, 10) : s.valid_from.slice(0, 10));
+    const vf = (s.valid_from || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const vu = (s.valid_until || new Date(Date.now() + 365 * 86400_000).toISOString().slice(0, 10)).slice(0, 10);
+    setValidFrom(vf);
+    setValidUntil(vu);
+    setEnrollmentDate(s.enrollment_date ? s.enrollment_date.slice(0, 10) : vf);
+    const firstEnr = s.assignedCourses?.[0];
+    setBatchName(firstEnr?.batch_name || '');
+    setCourseStartDate((firstEnr?.course_start_date || vf).slice(0, 10));
+    setExpectedCompletionDate((firstEnr?.expected_completion_date || vu).slice(0, 10));
     setAddress(s.address || '');
     setNotes(s.notes || '');
     setStatus(s.status);
-    setAssignedCourseIds(s.assignedCourseIds);
+    setAssignedCourseIds(s.assignedCourseIds || []);
     setFormErr(null);
     setModalOpen(true);
-  };
 
-  const toggleCourse = (cid: number) => {
-    setAssignedCourseIds((prev) =>
-      prev.includes(cid) ? prev.filter((id) => id !== cid) : [...prev, cid]
-    );
+    // Always re-fetch active enrollments freshly from Cloud Firestore when editing
+    setLoadingEnrollments(true);
+    try {
+      const profile = await apiJson<{
+        enrollments?: Array<{
+          course_id: number;
+          batch_name?: string;
+          course_start_date?: string;
+          expected_completion_date?: string;
+          enrollment_status?: string;
+        }>;
+      }>(`/api/admin/students/${s.id}/full-profile`);
+      const activeEnr = (profile.enrollments || []).filter(
+        (e) => e.enrollment_status !== 'removed' && e.enrollment_status !== 'archived'
+      );
+      setAssignedCourseIds(Array.from(new Set(activeEnr.map((e) => Number(e.course_id)))));
+      if (activeEnr[0]) {
+        if (activeEnr[0].batch_name !== undefined) setBatchName(activeEnr[0].batch_name || '');
+        if (activeEnr[0].course_start_date) setCourseStartDate(activeEnr[0].course_start_date.slice(0, 10));
+        if (activeEnr[0].expected_completion_date) {
+          setExpectedCompletionDate(activeEnr[0].expected_completion_date.slice(0, 10));
+        }
+      }
+    } catch {
+      // Keep row's existing assignments visible if refresh temporarily fails
+    } finally {
+      setLoadingEnrollments(false);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -335,27 +400,34 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
             enrollmentDate,
             notes,
             courseIds: assignedCourseIds,
+            batchName: batchName.trim(),
+            course_start_date: courseStartDate || validFrom,
+            expected_completion_date: expectedCompletionDate || validUntil,
           }),
         });
         onNotify(`Student ${editing.student_id} updated.`, 'ok');
       } else {
-        const res = await apiJson<{ studentId: string }>('/api/admin/students', {
+        const res = await apiJson<{ studentId?: string; student_id?: string }>('/api/admin/students', {
           method: 'POST',
           body: JSON.stringify({
             studentId: studentId.trim() || undefined,
             fullName,
             email,
             phone,
-            temporaryPassword: tempPassword,
+            temporaryPassword: tempPassword || undefined,
             validFrom,
             validUntil,
             address,
             enrollmentDate,
             notes,
             courseIds: assignedCourseIds,
+            batchName: batchName.trim() || undefined,
+            course_start_date: courseStartDate || validFrom,
+            expected_completion_date: expectedCompletionDate || validUntil,
           }),
         });
-        onNotify(`Student account ${res.studentId} created.`, 'ok');
+        const createdCode = res.studentId || res.student_id || studentId || 'New student';
+        onNotify(`Student account ${createdCode} created.`, 'ok');
       }
       setModalOpen(false);
       await loadStudents();
@@ -371,15 +443,15 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
     if (!resetTarget) return;
     setResetting(true);
     try {
-      await apiJson(`/api/admin/students/${resetTarget.id}/reset-password`, {
+      const res = await apiJson<{ ok: boolean; message?: string }>(`/api/admin/students/${resetTarget.id}/reset-password`, {
         method: 'POST',
         body: JSON.stringify({ newPassword: resetPasswordVal }),
       });
-      onNotify(`Temporary password reset for ${resetTarget.student_id}.`, 'ok');
+      onNotify(res.message || `Password reset link sent for ${resetTarget.student_id}.`, 'ok');
       setResetTarget(null);
       setResetPasswordVal('');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to reset password.', 'err');
+      onNotify(err instanceof Error ? err.message : 'Unable to send password reset email.', 'err');
     } finally {
       setResetting(false);
     }
@@ -390,8 +462,8 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
       {/* Header + Action Toolbar */}
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">Student Management</h1>
-          <p className="text-sm text-[#BFC3C9] mt-1">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#142B50]">Student Management</h1>
+          <p className="text-sm text-[#747B86] mt-1">
             Bulk XLSX/CSV student import, individual lifecycle controls, course assignments, and credential management.
           </p>
         </div>
@@ -408,7 +480,10 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
           <button
             type="button"
             onClick={() =>
-              downloadFileFromApi('/api/admin/students/import/template?format=xlsx', 'balixa_student_import_template.xlsx')
+              downloadFileFromApi(
+                '/api/admin/students/import/template?format=xlsx',
+                'bright_future_student_import_template.xlsx'
+              )
             }
             className="neu-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-medium whitespace-nowrap"
           >
@@ -426,7 +501,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
           <button
             type="button"
             onClick={() => handleExport('csv')}
-            className="neu-btn-secondary inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-medium whitespace-nowrap"
+            className="neu-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-medium whitespace-nowrap"
           >
             CSV
           </button>
@@ -447,7 +522,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
           type="button"
           onClick={() => setSubTab('directory')}
           className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-all ${
-            subTab === 'directory' ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+            subTab === 'directory' ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
           }`}
         >
           Students Directory ({students.length})
@@ -456,7 +531,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
           type="button"
           onClick={() => setSubTab('import_history')}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition-all ${
-            subTab === 'import_history' ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+            subTab === 'import_history' ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
           }`}
         >
           <History className="w-3.5 h-3.5" aria-hidden="true" />
@@ -466,7 +541,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
           type="button"
           onClick={() => setSubTab('retained_audit')}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition-all ${
-            subTab === 'retained_audit' ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+            subTab === 'retained_audit' ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
           }`}
         >
           <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -485,7 +560,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                   type="button"
                   onClick={() => setStatusFilter(st)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-all ${
-                    statusFilter === st ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+                    statusFilter === st ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
                   }`}
                 >
                   {st}
@@ -501,7 +576,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                 className="neu-input px-3 py-2 rounded-xl text-xs"
               >
                 <option value="">All Courses</option>
-                {courses.map((c) => (
+                {activeCourses.map((c) => (
                   <option key={c.id} value={String(c.id)}>
                     {c.title}
                   </option>
@@ -509,7 +584,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
               </select>
 
               <div className="relative flex-1 sm:flex-initial">
-                <Search className="w-4 h-4 text-[#8E939B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#747B86] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={query}
@@ -524,8 +599,8 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
 
           {/* Bulk Selection Toolbar */}
           {selectedIds.length > 0 && (
-            <div className="liquid-glass-floating rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 border border-white/25">
-              <span className="text-xs font-semibold text-white font-mono">
+            <div className="liquid-glass-floating rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 border border-[#142B50]/20">
+              <span className="text-xs font-semibold text-[#142B50] font-mono">
                 {selectedIds.length} student{selectedIds.length === 1 ? '' : 's'} selected
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -551,7 +626,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => setDeleteTargets(selectedStudents)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-400/40 bg-red-500/15 text-red-200 hover:bg-red-500/25"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   {isSuperAdmin ? 'Bulk Delete / Archive' : 'Manage Selected'}
@@ -559,7 +634,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedIds([])}
-                  className="text-xs text-[#BFC3C9] hover:text-white px-2"
+                  className="text-xs text-[#747B86] hover:text-[#142B50] px-2 font-medium"
                 >
                   Clear
                 </button>
@@ -567,33 +642,45 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
             </div>
           )}
 
-          {/* Liquid-Glass Table */}
+          {/* Table */}
+          <ErrorBoundary fallbackTitle="Student Directory could not be displayed" onReset={loadStudents}>
           <div className="liquid-glass rounded-2xl overflow-hidden">
             {loading ? (
-              <div className="p-8 text-center text-xs text-[#8E939B]">Loading students...</div>
+              <div className="p-8 text-center text-xs text-[#747B86]">Loading students...</div>
+            ) : loadError ? (
+              <div role="alert" className="p-6 text-center space-y-2.5">
+                <p className="text-xs text-red-700 font-medium">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={loadStudents}
+                  className="neu-btn-secondary px-3.5 py-1.5 rounded-xl text-xs font-semibold"
+                >
+                  Retry
+                </button>
+              </div>
             ) : filtered.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#8E939B]">No students match this filter.</div>
+              <div className="p-8 text-center text-xs text-[#747B86]">No students match this filter.</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-white/10 bg-black/35 text-[#BFC3C9]">
+                    <tr className="border-b border-[#DDE1EA] bg-[#F1F2F6] text-[#747B86]">
                       <th className="pl-4 pr-2 py-3 w-8">
                         <input
                           type="checkbox"
                           checked={allVisibleSelected}
                           onChange={toggleSelectAllVisible}
                           aria-label="Select all visible students"
-                          className="accent-white"
+                          className="accent-[#142B50]"
                         />
                       </th>
-                      <th className="px-3 py-3 font-medium">Student ID</th>
-                      <th className="px-3 py-3 font-medium">Full Name &amp; Contact</th>
-                      <th className="px-3 py-3 font-medium text-right">Courses</th>
-                      <th className="px-3 py-3 font-medium text-right">Progress</th>
-                      <th className="px-3 py-3 font-medium">Validity</th>
-                      <th className="px-3 py-3 font-medium">Status</th>
-                      <th className="px-4 py-3 font-medium text-right">Actions</th>
+                      <th className="px-3 py-3 font-semibold">Student ID</th>
+                      <th className="px-3 py-3 font-semibold">Full Name &amp; Contact</th>
+                      <th className="px-3 py-3 font-semibold text-right">Courses</th>
+                      <th className="px-3 py-3 font-semibold text-right">Progress</th>
+                      <th className="px-3 py-3 font-semibold">Validity</th>
+                      <th className="px-3 py-3 font-semibold">Status</th>
+                      <th className="px-4 py-3 font-semibold text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -601,43 +688,64 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                       const isArchived = Boolean(s.isArchived || s.archived_at);
                       const checked = selectedIds.includes(s.id);
                       return (
-                        <tr key={s.id} className="border-b border-white/5 last:border-b-0 hover:bg-white/[0.03]">
+                        <tr key={s.id} className="border-b border-[#DDE1EA] last:border-b-0 hover:bg-[#F6F5F1]">
                           <td className="pl-4 pr-2 py-3">
                             <input
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggleSelectRow(s.id)}
                               aria-label={`Select student ${s.student_id}`}
-                              className="accent-white"
+                              className="accent-[#142B50]"
                             />
                           </td>
-                          <td className="px-3 py-3 font-mono font-semibold text-white whitespace-nowrap">
+                          <td className="px-3 py-3 font-mono font-bold text-[#142B50] whitespace-nowrap">
                             {s.student_id}
                           </td>
                           <td className="px-3 py-3">
-                            <p className="text-white font-medium">{s.full_name}</p>
-                            <p className="text-[11px] text-[#8E939B]">
+                            <p className="text-[#142B50] font-semibold">{s.full_name}</p>
+                            <p className="text-[11px] text-[#747B86]">
                               {s.email || '—'} {s.phone ? `· ${s.phone}` : ''}
                             </p>
                           </td>
-                          <td className="px-3 py-3 font-mono text-right text-[#F5F5F5] tabular-nums">
-                            {s.assignedCourseIds.length}
+                          <td className="px-3 py-3 text-[#252A32]">
+                            {(() => {
+                              const assignedCoursesList = ensureArray<{ id: number; title: string }>(s.assignedCourses);
+                              const assignedIdsList = ensureArray<number>(s.assignedCourseIds);
+                              if (assignedCoursesList.length > 0) {
+                                const titles = assignedCoursesList.map((c) => c?.title || 'Course').join(', ');
+                                return (
+                                  <div className="flex flex-col items-end gap-0.5 max-w-[180px] ml-auto">
+                                    <span className="font-mono font-semibold text-[#142B50] tabular-nums">
+                                      {assignedCoursesList.length} assigned
+                                    </span>
+                                    <span className="text-[10px] text-[#747B86] truncate w-full text-right" title={titles}>
+                                      {titles}
+                                    </span>
+                                  </div>
+                                );
+                              }
+                              return (
+                                <span className="block text-right font-mono text-[#747B86] tabular-nums">
+                                  {assignedIdsList.length}
+                                </span>
+                              );
+                            })()}
                           </td>
-                          <td className="px-3 py-3 font-mono text-right text-white tabular-nums whitespace-nowrap">
+                          <td className="px-3 py-3 font-mono text-right text-[#142B50] font-medium tabular-nums whitespace-nowrap">
                             {s.progressPct}% ({s.completedLessons}/{s.totalLessons})
                           </td>
-                          <td className="px-3 py-3 font-mono text-[#BFC3C9] tabular-nums whitespace-nowrap">
+                          <td className="px-3 py-3 font-mono text-[#747B86] tabular-nums whitespace-nowrap">
                             {formatDateShort(s.valid_from)} → {formatDateShort(s.valid_until)}
                           </td>
                           <td className="px-3 py-3 font-medium whitespace-nowrap">
                             {isArchived ? (
-                              <span className="text-[#8E939B]">Archived</span>
+                              <span className="text-[#747B86]">Archived</span>
                             ) : s.status === 'inactive' ? (
-                              <span className="text-[#8E939B]">Deactivated</span>
+                              <span className="text-[#747B86]">Deactivated</span>
                             ) : s.isExpired ? (
-                              <span className="text-red-300">Expired</span>
+                              <span className="text-red-700 font-semibold">Expired</span>
                             ) : (
-                              <span className="text-white">Active ({s.daysRemaining}d)</span>
+                              <span className="text-emerald-700 font-semibold">Active ({s.daysRemaining}d)</span>
                             )}
                           </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -677,7 +785,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                                   type="button"
                                   onClick={() => handleRestoreOne(s)}
                                   aria-label={`Restore ${s.student_id}`}
-                                  className="neu-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] text-white"
+                                  className="neu-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] text-[#142B50] font-semibold"
                                 >
                                   <RotateCcw className="w-3 h-3" aria-hidden="true" />
                                   Restore
@@ -687,7 +795,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                                   type="button"
                                   onClick={() => setDeleteTargets([s])}
                                   aria-label={`Archive or delete ${s.student_id}`}
-                                  className="neu-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] text-red-200 hover:text-white"
+                                  className="neu-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] text-red-700 hover:bg-red-50"
                                 >
                                   <Trash2 className="w-3 h-3" aria-hidden="true" />
                                   Manage
@@ -703,11 +811,12 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
               </div>
             )}
           </div>
+          </ErrorBoundary>
         </>
       ) : subTab === 'import_history' ? (
         <div className="liquid-glass rounded-2xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between bg-black/30">
-            <h2 className="text-xs font-semibold text-white">Bulk Student Import Batches</h2>
+          <div className="px-5 py-3.5 border-b border-[#DDE1EA] flex items-center justify-between bg-[#F1F2F6]">
+            <h2 className="text-xs font-bold text-[#142B50]">Bulk Student Import Batches</h2>
             <button
               type="button"
               onClick={loadImportHistory}
@@ -717,37 +826,39 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
             </button>
           </div>
           {historyLoading ? (
-            <div className="p-8 text-center text-xs text-[#8E939B]">Loading import history...</div>
+            <div className="p-8 text-center text-xs text-[#747B86]">Loading import history...</div>
           ) : importHistory.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#8E939B]">No bulk imports recorded yet.</div>
+            <div className="p-8 text-center text-xs text-[#747B86]">No bulk imports recorded yet.</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-white/10 text-[#BFC3C9] bg-black/25">
-                    <th className="px-4 py-3 font-medium">File</th>
-                    <th className="px-4 py-3 font-medium">Mode</th>
-                    <th className="px-4 py-3 font-medium text-right">Rows</th>
-                    <th className="px-4 py-3 font-medium text-right">Added / Updated / Skipped</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium">Imported By</th>
-                    <th className="px-4 py-3 font-medium text-right">Timestamp</th>
+                  <tr className="border-b border-[#DDE1EA] text-[#747B86] bg-[#F6F5F1]">
+                    <th className="px-4 py-3 font-semibold">File</th>
+                    <th className="px-4 py-3 font-semibold">Mode</th>
+                    <th className="px-4 py-3 font-semibold text-right">Rows</th>
+                    <th className="px-4 py-3 font-semibold text-right">Added / Updated / Skipped</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold">Imported By</th>
+                    <th className="px-4 py-3 font-semibold text-right">Timestamp</th>
                   </tr>
                 </thead>
                 <tbody>
                   {importHistory.map((b) => (
-                    <tr key={b.id} className="border-b border-white/5 last:border-b-0">
-                      <td className="px-4 py-3 font-mono text-white">{b.file_name}</td>
-                      <td className="px-4 py-3 font-mono text-[#BFC3C9]">{b.import_mode}</td>
-                      <td className="px-4 py-3 font-mono text-right text-white tabular-nums">{b.total_rows}</td>
-                      <td className="px-4 py-3 font-mono text-right text-[#D2D5DA] tabular-nums">
+                    <tr key={b.id} className="border-b border-[#DDE1EA] last:border-b-0">
+                      <td className="px-4 py-3 font-mono font-medium text-[#142B50]">{b.file_name}</td>
+                      <td className="px-4 py-3 font-mono text-[#747B86]">{b.import_mode}</td>
+                      <td className="px-4 py-3 font-mono text-right text-[#142B50] tabular-nums">{b.total_rows}</td>
+                      <td className="px-4 py-3 font-mono text-right text-[#252A32] tabular-nums">
                         +{b.imported_count} / ~{b.updated_count} / -{b.skipped_count}
                       </td>
                       <td className="px-4 py-3 font-mono uppercase text-[11px]">
-                        <span className={b.status === 'completed' ? 'text-white' : 'text-red-300'}>{b.status}</span>
+                        <span className={b.status === 'completed' ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}>
+                          {b.status}
+                        </span>
                       </td>
-                      <td className="px-4 py-3 text-[#BFC3C9]">{b.imported_by}</td>
-                      <td className="px-4 py-3 font-mono text-[#8E939B] text-right tabular-nums">
+                      <td className="px-4 py-3 text-[#747B86]">{b.imported_by}</td>
+                      <td className="px-4 py-3 font-mono text-[#747B86] text-right tabular-nums">
                         {formatDateShort(b.created_at)}
                       </td>
                     </tr>
@@ -759,11 +870,11 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
         </div>
       ) : (
         <div className="liquid-glass rounded-2xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between bg-black/30">
+          <div className="px-5 py-3.5 border-b border-[#DDE1EA] flex items-center justify-between bg-[#F1F2F6]">
             <div>
-              <h2 className="text-xs font-semibold text-white">Retained Financial Audit Records</h2>
-              <p className="text-[11px] text-[#8E939B]">
-                Anonymized payment receipts and fee ledger snapshots preserved after permanent student deletions.
+              <h2 className="text-xs font-bold text-[#142B50]">Retained Financial Audit Records</h2>
+              <p className="text-[11px] text-[#747B86]">
+                Anonymized payment receipts preserved after permanent student deletions.
               </p>
             </div>
             <button
@@ -775,35 +886,35 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
             </button>
           </div>
           {retainedLoading ? (
-            <div className="p-8 text-center text-xs text-[#8E939B]">Loading retained records...</div>
+            <div className="p-8 text-center text-xs text-[#747B86]">Loading retained records...</div>
           ) : retainedRecords.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#8E939B]">
+            <div className="p-8 text-center text-xs text-[#747B86]">
               No retained financial deletion records yet.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-white/10 text-[#BFC3C9] bg-black/25">
-                    <th className="px-4 py-3 font-medium">Student ID</th>
-                    <th className="px-4 py-3 font-medium">Record Kind</th>
-                    <th className="px-4 py-3 font-medium">Receipt / UTR</th>
-                    <th className="px-4 py-3 font-medium text-right">Amount</th>
-                    <th className="px-4 py-3 font-medium">Deleted By</th>
-                    <th className="px-4 py-3 font-medium text-right">Deleted At</th>
+                  <tr className="border-b border-[#DDE1EA] text-[#747B86] bg-[#F6F5F1]">
+                    <th className="px-4 py-3 font-semibold">Student ID</th>
+                    <th className="px-4 py-3 font-semibold">Record Kind</th>
+                    <th className="px-4 py-3 font-semibold">Receipt / UTR</th>
+                    <th className="px-4 py-3 font-semibold text-right">Amount</th>
+                    <th className="px-4 py-3 font-semibold">Deleted By</th>
+                    <th className="px-4 py-3 font-semibold text-right">Deleted At</th>
                   </tr>
                 </thead>
                 <tbody>
                   {retainedRecords.map((r) => (
-                    <tr key={r.id} className="border-b border-white/5 last:border-b-0">
-                      <td className="px-4 py-3 font-mono text-white">{r.student_code}</td>
-                      <td className="px-4 py-3 font-mono text-[#BFC3C9]">{r.record_kind}</td>
-                      <td className="px-4 py-3 font-mono text-white">{r.receipt_or_ref || '—'}</td>
-                      <td className="px-4 py-3 font-mono text-right text-white tabular-nums">
+                    <tr key={r.id} className="border-b border-[#DDE1EA] last:border-b-0">
+                      <td className="px-4 py-3 font-mono font-semibold text-[#142B50]">{r.student_code}</td>
+                      <td className="px-4 py-3 font-mono text-[#747B86]">{r.record_kind}</td>
+                      <td className="px-4 py-3 font-mono text-[#252A32]">{r.receipt_or_ref || '—'}</td>
+                      <td className="px-4 py-3 font-mono text-right text-[#142B50] font-semibold tabular-nums">
                         {r.amount_inr !== null ? `₹${r.amount_inr.toLocaleString('en-IN')}` : '—'}
                       </td>
-                      <td className="px-4 py-3 text-[#BFC3C9]">{r.deleted_by}</td>
-                      <td className="px-4 py-3 font-mono text-[#8E939B] text-right tabular-nums">
+                      <td className="px-4 py-3 text-[#747B86]">{r.deleted_by}</td>
+                      <td className="px-4 py-3 font-mono text-[#747B86] text-right tabular-nums">
                         {formatDateShort(r.deleted_at)}
                       </td>
                     </tr>
@@ -857,8 +968,8 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
             className="fixed inset-0 z-[80] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto"
           >
             <div className="liquid-glass-floating bx-modal-enter w-full max-w-2xl rounded-3xl p-6 sm:p-8 my-auto space-y-5">
-              <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
-                <h2 id="stu-modal-title" className="font-display text-xl font-bold text-white">
+              <div className="flex items-start justify-between gap-4 border-b border-[#DDE1EA] pb-4">
+                <h2 id="stu-modal-title" className="font-display text-xl font-bold text-[#142B50]">
                   {editing ? `Edit Student · ${editing.student_id}` : 'Create Student Account'}
                 </h2>
                 <button
@@ -872,7 +983,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
               </div>
 
               {formErr && (
-                <div role="alert" className="px-4 py-3 rounded-xl border border-red-400/40 bg-red-500/10 text-xs text-red-200">
+                <div role="alert" className="px-4 py-3 rounded-xl border border-red-200 bg-red-50 text-xs text-red-700 font-medium">
                   {formErr}
                 </div>
               )}
@@ -881,7 +992,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                 {!editing && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label htmlFor="st-id" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                      <label htmlFor="st-id" className="block text-xs font-semibold text-[#142B50] mb-1.5">
                         Student ID (blank = auto-generate)
                       </label>
                       <input
@@ -889,22 +1000,22 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                         type="text"
                         value={studentId}
                         onChange={(e) => setStudentId(e.target.value)}
-                        placeholder="BX-2026-004"
+                        placeholder="BF-2026-004"
                         className="neu-input w-full px-3.5 py-2.5 rounded-xl text-sm font-mono"
                       />
                     </div>
                     <div>
-                      <label htmlFor="st-pw" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
-                        Temporary Password (min 8 chars)
+                      <label htmlFor="st-pw" className="block text-xs font-semibold text-[#142B50] mb-1.5">
+                        Initial Password (optional · Email/Password login)
                       </label>
                       <input
                         id="st-pw"
-                        type="text"
-                        required
-                        minLength={8}
+                        type="password"
+                        minLength={6}
+                        autoComplete="new-password"
                         value={tempPassword}
                         onChange={(e) => setTempPassword(e.target.value)}
-                        placeholder="Initial password"
+                        placeholder="Min 6 chars to create login account"
                         className="neu-input w-full px-3.5 py-2.5 rounded-xl text-sm"
                       />
                     </div>
@@ -912,7 +1023,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                 )}
 
                 <div>
-                  <label htmlFor="st-name" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                  <label htmlFor="st-name" className="block text-xs font-semibold text-[#142B50] mb-1.5">
                     Full Name
                   </label>
                   <input
@@ -927,7 +1038,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label htmlFor="st-email" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                    <label htmlFor="st-email" className="block text-xs font-semibold text-[#142B50] mb-1.5">
                       Email
                     </label>
                     <input
@@ -939,7 +1050,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label htmlFor="st-phone" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                    <label htmlFor="st-phone" className="block text-xs font-semibold text-[#142B50] mb-1.5">
                       Mobile Number
                     </label>
                     <input
@@ -954,7 +1065,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label htmlFor="st-vfrom" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                    <label htmlFor="st-vfrom" className="block text-xs font-semibold text-[#142B50] mb-1.5">
                       Valid From
                     </label>
                     <input
@@ -967,7 +1078,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label htmlFor="st-vuntil" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                    <label htmlFor="st-vuntil" className="block text-xs font-semibold text-[#142B50] mb-1.5">
                       Expiry Date
                     </label>
                     <input
@@ -980,7 +1091,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label htmlFor="st-enroll-date" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                    <label htmlFor="st-enroll-date" className="block text-xs font-semibold text-[#142B50] mb-1.5">
                       Enrollment Date
                     </label>
                     <input
@@ -995,7 +1106,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label htmlFor="st-address" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                    <label htmlFor="st-address" className="block text-xs font-semibold text-[#142B50] mb-1.5">
                       Address / City
                     </label>
                     <input
@@ -1008,7 +1119,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label htmlFor="st-notes" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                    <label htmlFor="st-notes" className="block text-xs font-semibold text-[#142B50] mb-1.5">
                       Admin Notes
                     </label>
                     <input
@@ -1024,7 +1135,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
 
                 {editing && (
                   <div>
-                    <label htmlFor="st-status" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
+                    <label htmlFor="st-status" className="block text-xs font-semibold text-[#142B50] mb-1.5">
                       Account Status
                     </label>
                     <select
@@ -1039,32 +1150,60 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                   </div>
                 )}
 
-                <div>
-                  <p className="text-xs font-medium text-[#F5F5F5] mb-2">Assign Courses</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
-                    {activeCourses.map((c) => {
-                      const checked = assignedCourseIds.includes(c.id);
-                      return (
-                        <label
-                          key={c.id}
-                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs cursor-pointer transition-all ${
-                            checked ? 'neu-card-static border-white/35 text-white' : 'neu-inset text-[#BFC3C9]'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleCourse(c.id)}
-                            className="accent-white"
-                          />
-                          <span className="truncate">{c.title}</span>
-                        </label>
-                      );
-                    })}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+                  <div>
+                    <label htmlFor="st-batch-name" className="block text-xs font-semibold text-[#142B50] mb-1.5">
+                      Batch Name (Optional)
+                    </label>
+                    <input
+                      id="st-batch-name"
+                      type="text"
+                      value={batchName}
+                      onChange={(e) => setBatchName(e.target.value)}
+                      placeholder="e.g. Morning 10 AM"
+                      className="neu-input w-full px-3 py-2 rounded-xl text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="st-course-start" className="block text-xs font-semibold text-[#142B50] mb-1.5">
+                      Course Start Date
+                    </label>
+                    <input
+                      id="st-course-start"
+                      type="date"
+                      value={courseStartDate}
+                      onChange={(e) => setCourseStartDate(e.target.value)}
+                      className="neu-input w-full px-3 py-2 rounded-xl text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="st-course-end" className="block text-xs font-semibold text-[#142B50] mb-1.5">
+                      Expected Completion
+                    </label>
+                    <input
+                      id="st-course-end"
+                      type="date"
+                      value={expectedCompletionDate}
+                      onChange={(e) => setExpectedCompletionDate(e.target.value)}
+                      className="neu-input w-full px-3 py-2 rounded-xl text-xs font-mono"
+                    />
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-3 pt-3 border-t border-white/10">
+                <div className="pt-1">
+                  {loadingEnrollments && (
+                    <p className="text-[11px] text-[#747B86] mb-1.5">Refreshing current enrollments from Cloud Firestore...</p>
+                  )}
+                  <CourseMultiSelectPicker
+                    label="Assign Courses"
+                    selectedIds={assignedCourseIds}
+                    onChange={setAssignedCourseIds}
+                    helperText="Loaded live from Cloud Firestore. Select one or more active courses."
+                    onCoursesLoaded={setLiveCourseOptions}
+                  />
+                </div>
+
+                <div className="flex justify-end gap-3 pt-3 border-t border-[#DDE1EA]">
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
@@ -1096,8 +1235,8 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
             className="fixed inset-0 z-[80] liquid-glass-backdrop flex items-center justify-center p-4"
           >
             <div className="liquid-glass-floating bx-modal-enter w-full max-w-md rounded-3xl p-6 space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <h2 id="reset-pw-title" className="font-display text-lg font-bold text-white">
+              <div className="flex items-center justify-between gap-4 border-b border-[#DDE1EA] pb-3">
+                <h2 id="reset-pw-title" className="font-display text-lg font-bold text-[#142B50]">
                   Reset Password · {resetTarget.student_id}
                 </h2>
                 <button
@@ -1109,24 +1248,12 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <p className="text-xs text-[#BFC3C9]">
-                The student will be required to change this temporary password on their next login.
+              <p className="text-xs text-[#747B86] leading-relaxed">
+                A Firebase password reset link will be emailed to{' '}
+                <span className="font-semibold text-[#142B50]">{resetTarget.email || 'the student email on file'}</span>
+                {!resetTarget.email ? ' — please add an email address to this student profile first.' : '.'}
               </p>
               <form onSubmit={handleResetPassword} className="space-y-4">
-                <div>
-                  <label htmlFor="rp-val" className="block text-xs font-medium text-[#F5F5F5] mb-1.5">
-                    New Temporary Password (min 8 chars)
-                  </label>
-                  <input
-                    id="rp-val"
-                    type="text"
-                    required
-                    minLength={8}
-                    value={resetPasswordVal}
-                    onChange={(e) => setResetPasswordVal(e.target.value)}
-                    className="neu-input w-full px-3.5 py-2.5 rounded-xl text-sm"
-                  />
-                </div>
                 <div className="flex justify-end gap-3">
                   <button
                     type="button"
@@ -1137,10 +1264,10 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={resetting}
+                    disabled={resetting || !resetTarget.email}
                     className="neu-btn-primary px-4 py-2 rounded-xl text-xs font-semibold disabled:opacity-50"
                   >
-                    {resetting ? 'Resetting...' : 'Reset Password'}
+                    {resetting ? 'Sending...' : 'Send Password Reset Email'}
                   </button>
                 </div>
               </form>

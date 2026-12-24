@@ -7,7 +7,7 @@ function renderInlineText(text: string): React.ReactNode[] {
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 rounded bg-neutral-900 border border-white/10 font-mono text-[0.88em] text-neutral-100"
+          className="px-1.5 py-0.5 rounded bg-[#EDEEF1] border border-[#DDE1EA] font-mono text-[0.88em] text-[#142B50]"
         >
           {part.slice(1, -1)}
         </code>
@@ -15,7 +15,7 @@ function renderInlineText(text: string): React.ReactNode[] {
     }
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={idx} className="font-semibold text-white">
+        <strong key={idx} className="font-semibold text-[#142B50]">
           {part.slice(2, -2)}
         </strong>
       );
@@ -46,13 +46,13 @@ export const MarkdownViewer: React.FC<{ content: string; className?: string }> =
       }
       i++;
       elements.push(
-        <div key={`code-${i}`} className="my-4 rounded-lg border border-white/10 bg-[#0A0A0A] overflow-hidden">
+        <div key={`code-${i}`} className="my-4 rounded-xl border border-[#142B50]/15 bg-[#0B1930] overflow-hidden shadow-sm">
           {lang && (
-            <div className="px-3.5 py-1.5 border-b border-white/10 text-[11px] font-mono text-neutral-400">
+            <div className="px-3.5 py-1.5 border-b border-white/10 text-[11px] font-mono text-[#D6AD55]">
               {lang}
             </div>
           )}
-          <pre className="p-4 overflow-x-auto text-xs font-mono text-neutral-200 leading-relaxed">
+          <pre className="p-4 overflow-x-auto text-xs font-mono text-[#F6F5F1] leading-relaxed">
             <code>{codeLines.join('\n')}</code>
           </pre>
         </div>
@@ -77,22 +77,22 @@ export const MarkdownViewer: React.FC<{ content: string; className?: string }> =
       if (rows.length > 0) {
         const [header, ...body] = rows;
         elements.push(
-          <div key={`tbl-${i}`} className="my-4 overflow-x-auto rounded-lg border border-white/10">
+          <div key={`tbl-${i}`} className="my-4 overflow-x-auto rounded-xl border border-[#DDE1EA] bg-white">
             <table className="w-full text-left text-sm border-collapse">
               <thead>
-                <tr className="bg-neutral-900 border-b border-white/10">
+                <tr className="bg-[#142B50] text-white border-b border-[#142B50]">
                   {header.map((cell, ci) => (
                     <th key={ci} className="px-4 py-2.5 text-xs font-semibold text-white">
-                      {renderInlineText(cell)}
+                      {cell.replace(/\*\*/g, '')}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {body.map((r, ri) => (
-                  <tr key={ri} className="border-b border-white/5 last:border-b-0 bg-[#0B0B0B]">
+                  <tr key={ri} className="border-b border-[#EDEEF1] last:border-b-0 odd:bg-white even:bg-[#F6F5F1]/60">
                     {r.map((cell, ci) => (
-                      <td key={ci} className="px-4 py-2.5 text-neutral-300 text-xs leading-relaxed">
+                      <td key={ci} className="px-4 py-2.5 text-[#252A32] text-xs leading-relaxed">
                         {renderInlineText(cell)}
                       </td>
                     ))}
@@ -109,7 +109,7 @@ export const MarkdownViewer: React.FC<{ content: string; className?: string }> =
     // Headings
     if (line.startsWith('### ')) {
       elements.push(
-        <h4 key={`h3-${i}`} className="mt-5 mb-2 font-display text-base font-semibold text-white">
+        <h4 key={`h3-${i}`} className="mt-5 mb-2 font-display text-base font-semibold text-[#142B50]">
           {renderInlineText(line.slice(4).trim())}
         </h4>
       );
@@ -118,7 +118,7 @@ export const MarkdownViewer: React.FC<{ content: string; className?: string }> =
     }
     if (line.startsWith('## ')) {
       elements.push(
-        <h3 key={`h2-${i}`} className="mt-6 mb-2.5 font-display text-lg font-semibold text-white">
+        <h3 key={`h2-${i}`} className="mt-6 mb-2.5 font-display text-lg font-bold text-[#142B50]">
           {renderInlineText(line.slice(3).trim())}
         </h3>
       );
@@ -127,7 +127,7 @@ export const MarkdownViewer: React.FC<{ content: string; className?: string }> =
     }
     if (line.startsWith('# ')) {
       elements.push(
-        <h2 key={`h1-${i}`} className="mt-4 mb-3 font-display text-xl font-semibold text-white">
+        <h2 key={`h1-${i}`} className="mt-4 mb-3 font-display text-xl font-bold text-[#142B50]">
           {renderInlineText(line.slice(2).trim())}
         </h2>
       );
@@ -143,9 +143,9 @@ export const MarkdownViewer: React.FC<{ content: string; className?: string }> =
         i++;
       }
       elements.push(
-        <ul key={`ul-${i}`} className="my-3 space-y-2 pl-5 list-disc marker:text-neutral-500">
+        <ul key={`ul-${i}`} className="my-3 space-y-2 pl-5 list-disc marker:text-[#142B50]">
           {items.map((item, idx) => (
-            <li key={idx} className="text-sm text-neutral-300 leading-relaxed">
+            <li key={idx} className="text-sm text-[#252A32] leading-relaxed">
               {renderInlineText(item)}
             </li>
           ))}
@@ -160,7 +160,7 @@ export const MarkdownViewer: React.FC<{ content: string; className?: string }> =
     }
 
     elements.push(
-      <p key={`p-${i}`} className="my-2.5 text-sm text-neutral-300 leading-relaxed">
+      <p key={`p-${i}`} className="my-2.5 text-sm text-[#252A32] leading-relaxed">
         {renderInlineText(line)}
       </p>
     );

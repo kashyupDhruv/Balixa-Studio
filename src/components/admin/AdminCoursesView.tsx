@@ -15,6 +15,7 @@ import {
   Paperclip,
   Plus,
   RotateCcw,
+  Search,
   Sparkles,
   Trash2,
   Upload,
@@ -41,6 +42,8 @@ import type {
   RoadmapStageItem,
 } from '../../shared/types';
 import { DEFAULT_PUBLIC_SECTIONS } from '../../shared/rules';
+import { ensureArray } from '../../shared/normalizers';
+import { COURSE_ICON_OPTIONS, CourseIcon } from '../CourseIcon';
 import { ModalPortal } from '../ModalPortal';
 import { PublicCoursesView } from '../PublicCoursesView';
 import { HandwrittenNotebookViewer } from '../student/HandwrittenNotebookViewer';
@@ -78,6 +81,26 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
   const [metaSyllabus, setMetaSyllabus] = useState('');
   const [metaPrereqs, setMetaPrereqs] = useState('');
   const [metaObjectives, setMetaObjectives] = useState('');
+
+  // Full Create / Edit Course modal & sidebar search/delete state
+  const [courseSearch, setCourseSearch] = useState('');
+  const [courseModal, setCourseModal] = useState<{ course?: AdminCourseFull } | null>(null);
+  const [cTitle, setCTitle] = useState('');
+  const [cSlug, setCSlug] = useState('');
+  const [cSlugManual, setCSlugManual] = useState(false);
+  const [cShortDesc, setCShortDesc] = useState('');
+  const [cFullDesc, setCFullDesc] = useState('');
+  const [cDuration, setCDuration] = useState('');
+  const [cIconKey, setCIconKey] = useState('code');
+  const [cOrder, setCOrder] = useState('1');
+  const [cStatus, setCStatus] = useState<'active' | 'draft' | 'archived'>('active');
+  const [cIsPublic, setCIsPublic] = useState(true);
+  const [cTools, setCTools] = useState('');
+  const [cPrereqs, setCPrereqs] = useState('');
+  const [cObjectives, setCObjectives] = useState('');
+  const [deleteCourseTarget, setDeleteCourseTarget] = useState<AdminCourseFull | null>(null);
+  const [deletingCourse, setDeletingCourse] = useState(false);
+  const [reorderingCourse, setReorderingCourse] = useState(false);
 
   // Module modal
   const [modModal, setModModal] = useState<{ module?: ModuleItem } | null>(null);
@@ -190,18 +213,58 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
 
   const [saving, setSaving] = useState(false);
 
-  const loadCourses = async () => {
+  const slugifyTitle = (value: string) =>
+    value
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80);
+
+  const normalizeAdminCourse = (raw: AdminCourseFull): AdminCourseFull => ({
+    ...raw,
+    enrolledCount: Number(raw.enrolledCount || 0),
+    modules: ensureArray<ModuleItem>(raw.modules).map((m) => ({
+      ...m,
+      lessons: ensureArray<LessonItem>(m.lessons),
+    })),
+    notes: ensureArray<NoteItem>(raw.notes),
+    roadmapStages: ensureArray<RoadmapStageItem>(
+      raw.roadmapStages ?? (raw as unknown as { roadmap_stages?: RoadmapStageItem[] }).roadmap_stages
+    ),
+    exercises: ensureArray<PracticeExerciseItem>(raw.exercises),
+    assessments: ensureArray<AssessmentItem>(raw.assessments).map((a) => ({
+      ...a,
+      questions: ensureArray(a.questions),
+    })),
+    projectBriefs: ensureArray<ProjectBriefItem>(
+      raw.projectBriefs ?? (raw as unknown as { project_briefs?: ProjectBriefItem[] }).project_briefs
+    ),
+    resources: ensureArray<CourseResourceItem>(raw.resources),
+    glossary: ensureArray<GlossaryTermItem>(raw.glossary),
+    prerequisites: ensureArray<string>(raw.prerequisites),
+    learning_objectives: ensureArray<string>(raw.learning_objectives),
+    tools_and_technologies: ensureArray<string>(raw.tools_and_technologies),
+  });
+
+  const loadCourses = async (preferredSelectedId?: number | null) => {
     setLoading(true);
     try {
       const [coursesRes, draftsRes] = await Promise.all([
         apiJson<{ courses: AdminCourseFull[] }>('/api/admin/courses'),
         apiJson<{ drafts: AiContentDraftItem[] }>('/api/admin/ai-drafts'),
       ]);
-      setCourses(coursesRes.courses);
-      setAiDrafts(draftsRes.drafts);
-      if (!selectedId && coursesRes.courses[0]) {
-        setSelectedId(coursesRes.courses[0].id);
-      }
+      const normalized = ensureArray<AdminCourseFull>(coursesRes?.courses).map(normalizeAdminCourse);
+      setCourses(normalized);
+      setAiDrafts(ensureArray<AiContentDraftItem>(draftsRes?.drafts));
+      setSelectedId((prev) => {
+        if (preferredSelectedId !== undefined) {
+          if (preferredSelectedId === null) return normalized[0]?.id ?? null;
+          if (normalized.some((c) => c.id === preferredSelectedId)) return preferredSelectedId;
+        }
+        if (prev && normalized.some((c) => c.id === prev)) return prev;
+        return normalized[0]?.id ?? null;
+      });
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to load courses.', 'err');
     } finally {
@@ -214,8 +277,158 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const normalizedCourseSearch = courseSearch.trim().toLowerCase();
+  const filteredCourses = normalizedCourseSearch
+    ? courses.filter(
+        (c) =>
+          (c.title || '').toLowerCase().includes(normalizedCourseSearch) ||
+          (c.slug || '').toLowerCase().includes(normalizedCourseSearch) ||
+          (c.short_description || '').toLowerCase().includes(normalizedCourseSearch)
+      )
+    : courses;
   const selectedCourse = courses.find((c) => c.id === selectedId) || courses[0] || null;
   const courseDrafts = selectedCourse ? aiDrafts.filter((d) => d.course_id === selectedCourse.id) : aiDrafts;
+
+  const openCreateCourseModal = () => {
+    setCTitle('');
+    setCSlug('');
+    setCSlugManual(false);
+    setCShortDesc('');
+    setCFullDesc('');
+    setCDuration('');
+    setCIconKey('code');
+    setCOrder(String(courses.length + 1));
+    setCStatus('active');
+    setCIsPublic(true);
+    setCTools('');
+    setCPrereqs('');
+    setCObjectives('');
+    setCourseModal({});
+  };
+
+  const openEditCourseModal = (course: AdminCourseFull) => {
+    setCTitle(course.title || '');
+    setCSlug(course.slug || '');
+    setCSlugManual(true);
+    setCShortDesc(course.short_description || '');
+    setCFullDesc(course.full_description || '');
+    setCDuration(course.estimated_duration || '');
+    setCIconKey(course.icon_key || 'code');
+    setCOrder(String(course.sort_order || 1));
+    setCStatus((course.status as 'active' | 'draft' | 'archived') || 'active');
+    setCIsPublic(course.is_public_syllabus !== 0);
+    setCTools(ensureArray<string>(course.tools_and_technologies).join(', '));
+    setCPrereqs(ensureArray<string>(course.prerequisites).join('\n'));
+    setCObjectives(ensureArray<string>(course.learning_objectives).join('\n'));
+    setCourseModal({ course });
+  };
+
+  const handleSaveCourseModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedTitle = cTitle.trim();
+    if (!trimmedTitle) {
+      onNotify('Please enter a course title.', 'err');
+      return;
+    }
+    const finalSlug = slugifyTitle(cSlug || trimmedTitle);
+    if (!finalSlug) {
+      onNotify('Please enter a valid course slug/code.', 'err');
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        title: trimmedTitle,
+        slug: finalSlug,
+        short_description: cShortDesc.trim(),
+        full_description: cFullDesc.trim() || cShortDesc.trim(),
+        estimated_duration: cDuration.trim(),
+        icon_key: cIconKey || 'code',
+        sort_order: Number(cOrder) > 0 ? Number(cOrder) : courses.length + 1,
+        status: cStatus,
+        publish_status: cStatus === 'active' ? 'published' : cStatus === 'archived' ? 'archived' : 'draft',
+        is_public_syllabus: cIsPublic ? 1 : 0,
+        tools_and_technologies: cTools
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean),
+        prerequisites: cPrereqs
+          .split('\n')
+          .map((p) => p.trim())
+          .filter(Boolean),
+        learning_objectives: cObjectives
+          .split('\n')
+          .map((o) => o.trim())
+          .filter(Boolean),
+      };
+
+      if (courseModal?.course) {
+        const targetId = courseModal.course.id;
+        await apiJson(`/api/admin/courses/${targetId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        onNotify(`Course "${trimmedTitle}" updated.`, 'ok');
+        setCourseModal(null);
+        await loadCourses(targetId);
+      } else {
+        const res = await apiJson<{ ok: boolean; id: number }>('/api/admin/courses', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        onNotify(`Course "${trimmedTitle}" created.`, 'ok');
+        setCourseModal(null);
+        await loadCourses(res?.id ?? null);
+      }
+      onCoursesChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to save course.', 'err');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteCourse = async () => {
+    if (!deleteCourseTarget) return;
+    setDeletingCourse(true);
+    try {
+      const hasEnrollments = (deleteCourseTarget.enrolledCount || 0) > 0;
+      await apiJson(`/api/admin/courses/${deleteCourseTarget.id}${hasEnrollments ? '?force=1' : ''}`, {
+        method: 'DELETE',
+      });
+      onNotify(`Course "${deleteCourseTarget.title}" deleted.`, 'ok');
+      const deletedId = deleteCourseTarget.id;
+      setDeleteCourseTarget(null);
+      await loadCourses(selectedId === deletedId ? null : selectedId);
+      onCoursesChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to delete course.', 'err');
+    } finally {
+      setDeletingCourse(false);
+    }
+  };
+
+  const handleReorderCourse = async (index: number, direction: -1 | 1) => {
+    const swapIdx = index + direction;
+    if (swapIdx < 0 || swapIdx >= courses.length || reorderingCourse) return;
+    const orderedIds = courses.map((c) => c.id);
+    const tmp = orderedIds[index];
+    orderedIds[index] = orderedIds[swapIdx];
+    orderedIds[swapIdx] = tmp;
+    setReorderingCourse(true);
+    try {
+      await apiJson('/api/admin/cms/reorder', {
+        method: 'POST',
+        body: JSON.stringify({ entityType: 'course', orderedIds }),
+      });
+      await loadCourses(selectedId);
+      onCoursesChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to reorder courses.', 'err');
+    } finally {
+      setReorderingCourse(false);
+    }
+  };
 
   const handleToggleCourseStatus = async (course: AdminCourseFull, nextStatus: 'active' | 'archived' | 'draft') => {
     try {
@@ -224,7 +437,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
         body: JSON.stringify({ status: nextStatus }),
       });
       onNotify(`Course status updated to ${nextStatus}.`, 'ok');
-      await loadCourses();
+      await loadCourses(course.id);
       onCoursesChanged();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to update course.', 'err');
@@ -748,55 +961,215 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
 
   return (
     <div className="space-y-6 bx-panel-enter">
-      <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">Courses, Curriculum & AI CMS</h1>
-        <p className="text-sm text-[#BFC3C9] mt-1">
-          Manage the 8 BALIXA STUDIO tracks, preview handwritten notebooks as a student, and review Gemini AI drafts.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#142B50]">
+            Courses, Syllabus &amp; Content Manager
+          </h1>
+          <p className="text-sm text-[#747B86] mt-1">
+            Add, customize, reorder, archive, or delete courses for Bright Future Computer Training Centre. Changes sync live to Firestore, public pages, and student enrollment.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openCreateCourseModal}
+          className="neu-btn-primary inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-semibold shrink-0"
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          New Course
+        </button>
       </div>
 
       {loading ? (
         <div className="h-64 rounded-3xl neu-card-static animate-pulse" />
+      ) : courses.length === 0 ? (
+        <div className="neu-card-static rounded-3xl p-10 text-center space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-2xl neu-inset flex items-center justify-center text-[#142B50]">
+            <BookOpen className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <div className="max-w-md mx-auto space-y-1.5">
+            <h2 className="font-display text-xl font-bold text-[#142B50]">No courses created yet</h2>
+            <p className="text-sm text-[#747B86]">
+              Create your first course to customize its syllabus, modules, lessons, handwritten notes, and make it available for student assignment.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={openCreateCourseModal}
+              className="neu-btn-primary inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl text-xs font-semibold"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Create First Course
+            </button>
+          </div>
+        </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Liquid-Glass Course Selector */}
-          <aside className="lg:col-span-4 liquid-glass rounded-3xl p-3 space-y-1.5">
-            {courses.map((c) => {
-              const active = selectedCourse?.id === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setSelectedId(c.id)}
-                  className={`w-full text-left px-3.5 py-3 rounded-2xl text-xs transition-all ${
-                    active ? 'neu-card-static border-white/30 text-white' : 'hover:bg-white/[0.05] text-[#BFC3C9]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold truncate">{c.title}</span>
-                    <span className="font-mono text-[10px] text-[#8E939B] uppercase">{c.status}</span>
-                  </div>
-                  <p className="text-[11px] font-mono text-[#8E939B] mt-1 tabular-nums">
-                    {c.modules.length} mod · {c.notes.length} notes · {c.roadmapStages?.length || 0} stages · {c.enrolledCount} students
-                  </p>
-                </button>
-              );
-            })}
+          {/* Course Selector */}
+          <aside className="lg:col-span-4 neu-card-static rounded-3xl p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <p className="text-xs font-bold text-[#142B50]">Courses ({courses.length})</p>
+              <button
+                type="button"
+                onClick={openCreateCourseModal}
+                className="neu-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold"
+              >
+                <Plus className="w-3 h-3" aria-hidden="true" />
+                Add
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[#747B86] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+              <input
+                type="text"
+                value={courseSearch}
+                onChange={(e) => setCourseSearch(e.target.value)}
+                placeholder="Search courses..."
+                aria-label="Search courses"
+                className="neu-input w-full pl-8 pr-3 py-2 rounded-xl text-xs"
+              />
+            </div>
+
+            {filteredCourses.length === 0 ? (
+              <p className="text-xs text-[#747B86] text-center py-6">No courses match &ldquo;{courseSearch}&rdquo;.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {filteredCourses.map((c) => {
+                  const active = selectedCourse?.id === c.id;
+                  const fullIdx = courses.findIndex((item) => item.id === c.id);
+                  return (
+                    <div
+                      key={c.id}
+                      className={`rounded-2xl p-2.5 transition-all ${
+                        active ? 'bg-[#142B50] text-white shadow-sm' : 'hover:bg-[#F1F2F6] text-[#252A32]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(c.id)}
+                        className="w-full text-left flex items-start gap-2.5"
+                      >
+                        <span
+                          className={`mt-0.5 w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            active ? 'bg-white/15 text-[#D6AD55]' : 'bg-[#EEF1F7] text-[#142B50]'
+                          }`}
+                        >
+                          <CourseIcon iconKey={c.icon_key || 'code'} className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-xs truncate">{c.title}</span>
+                            <span
+                              className={`font-mono text-[10px] uppercase shrink-0 ${
+                                active ? 'text-[#D6AD55]' : 'text-[#747B86]'
+                              }`}
+                            >
+                              {c.status}
+                            </span>
+                          </div>
+                          <p
+                            className={`text-[10px] font-mono mt-0.5 truncate ${
+                              active ? 'text-white/70' : 'text-[#747B86]'
+                            }`}
+                          >
+                            {c.slug}
+                            {c.estimated_duration ? ` · ${c.estimated_duration}` : ''}
+                          </p>
+                          <p
+                            className={`text-[11px] font-mono mt-1 tabular-nums ${
+                              active ? 'text-white/75' : 'text-[#747B86]'
+                            }`}
+                          >
+                            {c.modules.length} mod · {c.notes.length} notes · {c.enrolledCount ?? 0} students
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center justify-end gap-1 mt-2 pt-1.5 border-t border-current/10">
+                        <button
+                          type="button"
+                          disabled={Boolean(normalizedCourseSearch) || fullIdx <= 0 || reorderingCourse}
+                          onClick={() => handleReorderCourse(fullIdx, -1)}
+                          aria-label={`Move ${c.title} up`}
+                          title="Move up"
+                          className={`p-1 rounded-lg disabled:opacity-30 ${
+                            active ? 'hover:bg-white/15 text-white' : 'hover:bg-white text-[#142B50]'
+                          }`}
+                        >
+                          <ArrowUp className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(normalizedCourseSearch) || fullIdx < 0 || fullIdx >= courses.length - 1 || reorderingCourse}
+                          onClick={() => handleReorderCourse(fullIdx, 1)}
+                          aria-label={`Move ${c.title} down`}
+                          title="Move down"
+                          className={`p-1 rounded-lg disabled:opacity-30 ${
+                            active ? 'hover:bg-white/15 text-white' : 'hover:bg-white text-[#142B50]'
+                          }`}
+                        >
+                          <ArrowDown className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditCourseModal(c)}
+                          aria-label={`Edit ${c.title}`}
+                          title="Edit course details"
+                          className={`p-1 rounded-lg ${
+                            active ? 'hover:bg-white/15 text-white' : 'hover:bg-white text-[#142B50]'
+                          }`}
+                        >
+                          <Edit3 className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteCourseTarget(c)}
+                          aria-label={`Delete ${c.title}`}
+                          title="Delete course"
+                          className={`p-1 rounded-lg ${
+                            active ? 'hover:bg-red-500/30 text-red-200' : 'hover:bg-red-50 text-red-600'
+                          }`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </aside>
 
           {/* Selected Course Editor */}
           {selectedCourse && (
             <div className="lg:col-span-8 space-y-6">
-              <div className="liquid-glass rounded-3xl p-6 space-y-4">
+              <div className="neu-card-static rounded-3xl p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-mono text-[#BFC3C9]">
-                      Slug: {selectedCourse.slug} · Status: {selectedCourse.status}
-                    </p>
-                    <h2 className="font-display text-xl font-bold text-white mt-1">{selectedCourse.title}</h2>
-                    <p className="text-xs text-[#BFC3C9] mt-1">{selectedCourse.short_description}</p>
+                  <div className="flex items-start gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-[#142B50] text-[#D6AD55] flex items-center justify-center shrink-0">
+                      <CourseIcon iconKey={selectedCourse.icon_key || 'code'} className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-mono text-[#747B86]">
+                        Slug: {selectedCourse.slug} · Status: {selectedCourse.status}
+                        {selectedCourse.estimated_duration ? ` · ${selectedCourse.estimated_duration}` : ''}
+                        {` · ${selectedCourse.enrolledCount ?? 0} enrolled`}
+                      </p>
+                      <h2 className="font-display text-xl font-bold text-[#142B50] mt-1">{selectedCourse.title}</h2>
+                      <p className="text-xs text-[#747B86] mt-1">{selectedCourse.short_description || 'No short description added yet.'}</p>
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditCourseModal(selectedCourse)}
+                      className="neu-btn-primary inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-semibold"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Edit Course
+                    </button>
                     <button
                       type="button"
                       onClick={() => handlePreviewPublicPage(selectedCourse.id)}
@@ -848,7 +1221,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                         Publish
                       </button>
                     )}
-                    {selectedCourse.status === 'active' && selectedCourse.is_core_catalogue !== 1 && (
+                    {selectedCourse.status === 'active' && (
                       <button
                         type="button"
                         onClick={() => handleToggleCourseStatus(selectedCourse, 'archived')}
@@ -857,6 +1230,14 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                         Archive
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setDeleteCourseTarget(selectedCourse)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Delete
+                    </button>
                   </div>
                 </div>
 
@@ -867,7 +1248,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                       { id: 'modules', label: 'Modules & Lessons', icon: BookOpen },
                       { id: 'notes', label: `Handwritten Notes (${selectedCourse.notes.length})`, icon: BookMarked },
                       { id: 'ecosystem', label: 'Roadmap, Exams & Labs', icon: Compass },
-                      { id: 'ai_studio', label: `AI Draft Studio (${courseDrafts.filter((d) => d.status === 'draft').length})`, icon: Sparkles },
+                      { id: 'ai_studio', label: `Curriculum Drafts (${courseDrafts.filter((d) => d.status === 'draft').length})`, icon: Sparkles },
                     ] as Array<{ id: CmsSubTab; label: string; icon: React.ComponentType<{ className?: string }> }>
                   ).map((t) => {
                     const Icon = t.icon;
@@ -880,7 +1261,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                         aria-selected={active}
                         onClick={() => setCmsTab(t.id)}
                         className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs transition-all ${
-                          active ? 'neu-btn-primary font-semibold' : 'text-[#BFC3C9] hover:text-white'
+                          active ? 'neu-btn-primary font-semibold' : 'text-[#747B86] hover:text-[#142B50]'
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -895,7 +1276,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
               {cmsTab === 'modules' && (
                 <div className="neu-card-static rounded-3xl p-6 space-y-4">
                   <div className="flex items-center justify-between gap-4">
-                    <h3 className="font-display text-base font-semibold text-white">Modules & Lessons</h3>
+                    <h3 className="font-display text-base font-bold text-[#142B50]">Modules &amp; Lessons</h3>
                     <button
                       type="button"
                       onClick={() => {
@@ -923,12 +1304,12 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-white">{mod.title}</p>
-                              <span className="px-2 py-0.5 rounded bg-white/10 font-mono text-[10px] uppercase text-[#F5F5F5]">
+                              <p className="text-sm font-bold text-[#142B50]">{mod.title}</p>
+                              <span className="px-2 py-0.5 rounded-full bg-white border border-[#DDE1EA] font-mono text-[10px] uppercase text-[#142B50]">
                                 {modStatus}
                               </span>
                             </div>
-                            <p className="text-xs text-[#BFC3C9] mt-0.5">{mod.description}</p>
+                            <p className="text-xs text-[#747B86] mt-0.5">{mod.description}</p>
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                             <button
@@ -1008,11 +1389,11 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                             return (
                               <div
                                 key={l.id}
-                                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-xs"
+                                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-[#DDE1EA] text-xs"
                               >
                                 <div className="min-w-0 flex-1">
-                                  <span className="text-white font-medium">{l.title}</span>
-                                  <span className="ml-2 font-mono text-[11px] text-[#8E939B]">
+                                  <span className="text-[#142B50] font-semibold">{l.title}</span>
+                                  <span className="ml-2 font-mono text-[11px] text-[#747B86]">
                                     #{l.sort_order} · {lStatus.toUpperCase()}
                                     {l.version ? ` · v${l.version}` : ''}
                                     {l.attachments && l.attachments.length > 0 ? ` · ${l.attachments.length} file(s)` : ''}
@@ -1126,7 +1507,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
               {cmsTab === 'notes' && (
                 <div className="neu-card-static rounded-3xl p-6 space-y-4">
                   <div className="flex items-center justify-between gap-4">
-                    <h3 className="font-display text-base font-semibold text-white">Handwritten Notebooks & PDFs</h3>
+                    <h3 className="font-display text-base font-bold text-[#142B50]">Handwritten Notebooks &amp; PDFs</h3>
                     <button
                       type="button"
                       onClick={() => {
@@ -1161,11 +1542,11 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                           className="neu-inset flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 rounded-2xl text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="text-white font-semibold flex items-center gap-2">
+                            <p className="text-[#142B50] font-bold flex items-center gap-2">
                               <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               <span className="truncate">{n.title}</span>
                             </p>
-                            <p className="text-[#BFC3C9] mt-0.5 font-mono">
+                            <p className="text-[#747B86] mt-0.5 font-mono">
                               {n.scope} · {n.is_paid === 1 ? `Paid (₹${n.price_inr})` : 'Free'} · v{n.version} ·{' '}
                               {nStatus.toUpperCase()}
                               {n.notebook_data ? ` · ${n.notebook_data.pages?.length || 1} pages` : ''}
@@ -1241,7 +1622,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                 <div className="space-y-6">
                   {/* Roadmap Stages */}
                   <div className="neu-card-static rounded-3xl p-6 space-y-4">
-                    <h3 className="font-display text-base font-semibold text-white">
+                    <h3 className="font-display text-base font-bold text-[#142B50]">
                       Interactive Roadmap Stages ({selectedCourse.roadmapStages?.length || 0})
                     </h3>
                     <div className="space-y-2">
@@ -1249,13 +1630,16 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                         const stageIds = (selectedCourse.roadmapStages || []).map((s) => s.id);
                         const stStatus = st.publish_status || (st.is_published === 0 ? 'draft' : 'published');
                         return (
-                          <div key={st.id} className="neu-inset rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div
+                            key={st.id}
+                            className="neu-inset rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                          >
                             <div>
-                              <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-white text-black font-bold mr-2">
+                              <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#142B50] text-white font-bold mr-2">
                                 {st.stage_key}
                               </span>
-                              <span className="font-semibold text-white">{st.title}</span>
-                              <span className="text-[#8E939B] ml-2">
+                              <span className="font-semibold text-[#142B50]">{st.title}</span>
+                              <span className="text-[#747B86] ml-2">
                                 ~{st.estimated_hours}h · {stStatus.toUpperCase()}
                               </span>
                             </div>
@@ -1314,7 +1698,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                                 type="button"
                                 onClick={() => handleDeleteSubItem(`/api/admin/roadmap-stages/${st.id}`, 'Roadmap stage')}
                                 aria-label={`Delete stage ${st.title}`}
-                                className="text-red-300 hover:text-red-200 p-1"
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg p-1"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1323,7 +1707,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                         );
                       })}
                     </div>
-                    <form onSubmit={handleAddRoadmapStage} className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-white/10">
+                    <form onSubmit={handleAddRoadmapStage} className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[#DDE1EA]">
                       <select
                         value={stageKey}
                         onChange={(e) => setStageKey(e.target.value as RoadmapStageItem['stage_key'])}
@@ -1358,7 +1742,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
 
                   {/* Practice Labs */}
                   <div className="neu-card-static rounded-3xl p-6 space-y-4">
-                    <h3 className="font-display text-base font-semibold text-white flex items-center gap-2">
+                    <h3 className="font-display text-base font-bold text-[#142B50] flex items-center gap-2">
                       <FlaskConical className="w-4 h-4" aria-hidden="true" />
                       Practice Labs ({selectedCourse.exercises?.length || 0})
                     </h3>
@@ -1366,8 +1750,8 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                       {(selectedCourse.exercises || []).map((ex) => (
                         <div key={ex.id} className="neu-inset rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
                           <div>
-                            <span className="font-semibold text-white">{ex.title}</span>
-                            <span className="ml-2 font-mono text-[11px] text-[#BFC3C9]">
+                            <span className="font-semibold text-[#142B50]">{ex.title}</span>
+                            <span className="ml-2 font-mono text-[11px] text-[#747B86]">
                               {ex.difficulty} · {ex.sandbox_type.toUpperCase()}
                             </span>
                           </div>
@@ -1375,14 +1759,14 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                             type="button"
                             onClick={() => handleDeleteSubItem(`/api/admin/exercises/${ex.id}`, 'Exercise')}
                             aria-label={`Delete exercise ${ex.title}`}
-                            className="text-red-300 hover:text-red-200 p-1"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg p-1"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       ))}
                     </div>
-                    <form onSubmit={handleAddExercise} className="space-y-2 pt-2 border-t border-white/10">
+                    <form onSubmit={handleAddExercise} className="space-y-2 pt-2 border-t border-[#DDE1EA]">
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                         <input
                           type="text"
@@ -1430,8 +1814,8 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="neu-card-static rounded-3xl p-5 space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-display text-sm font-semibold text-white">
-                          Quizzes & Exams ({selectedCourse.assessments?.length || 0})
+                        <h3 className="font-display text-sm font-bold text-[#142B50]">
+                          Quizzes &amp; Exams ({selectedCourse.assessments?.length || 0})
                         </h3>
                         <button
                           type="button"
@@ -1448,15 +1832,15 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                           return (
                             <div key={a.id} className="neu-inset rounded-xl px-3 py-2.5 space-y-1.5 text-xs">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="truncate font-semibold text-white">
-                                  {a.title} ({a.questions.length} Qs)
+                                <span className="truncate font-semibold text-[#142B50]">
+                                  {a.title} ({Array.isArray(a.questions) ? a.questions.length : 0} Qs)
                                 </span>
-                                <span className="font-mono text-[10px] text-[#BFC3C9] uppercase shrink-0">
+                                <span className="font-mono text-[10px] text-[#747B86] uppercase shrink-0">
                                   {aStatus}
                                 </span>
                               </div>
                               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                                <span className="font-mono text-[#8E939B]">
+                                <span className="font-mono text-[#747B86]">
                                   {a.duration_minutes || 0}m · Pass {a.passing_score}%
                                   {a.results_published === 0 ? ' · Results Hidden' : ''}
                                 </span>
@@ -1489,7 +1873,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                                     type="button"
                                     onClick={() => handleDeleteSubItem(`/api/admin/assessments/${a.id}`, 'Assessment')}
                                     aria-label={`Delete assessment ${a.title}`}
-                                    className="text-red-300 hover:text-red-200 p-1 shrink-0"
+                                    className="text-red-600 hover:text-red-700 hover:bg-red-50 rounded p-1 shrink-0"
                                   >
                                     <Trash2 className="w-3 h-3" />
                                   </button>
@@ -1502,18 +1886,20 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                     </div>
 
                     <div className="neu-card-static rounded-3xl p-5 space-y-3">
-                      <h3 className="font-display text-sm font-semibold text-white">
+                      <h3 className="font-display text-sm font-bold text-[#142B50]">
                         Project Briefs ({selectedCourse.projectBriefs?.length || 0})
                       </h3>
                       <div className="space-y-1.5">
                         {(selectedCourse.projectBriefs || []).map((pb) => (
                           <div key={pb.id} className="neu-inset rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                            <span className="truncate text-white">{pb.title} · {pb.level}</span>
+                            <span className="truncate text-[#142B50] font-medium">
+                              {pb.title} · <span className="text-[#747B86] font-normal">{pb.level}</span>
+                            </span>
                             <button
                               type="button"
                               onClick={() => handleDeleteSubItem(`/api/admin/project-briefs/${pb.id}`, 'Project brief')}
                               aria-label={`Delete brief ${pb.title}`}
-                              className="text-red-300 hover:text-red-200 p-1 shrink-0"
+                              className="text-red-600 hover:text-red-700 hover:bg-red-50 rounded p-1 shrink-0"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1525,12 +1911,12 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
 
                   {/* Resources & Glossary */}
                   <div className="neu-card-static rounded-3xl p-6 space-y-4">
-                    <h3 className="font-display text-base font-semibold text-white">
-                      Course Resources ({selectedCourse.resources?.length || 0}) & Glossary ({selectedCourse.glossary?.length || 0})
+                    <h3 className="font-display text-base font-bold text-[#142B50]">
+                      Course Resources ({selectedCourse.resources?.length || 0}) &amp; Glossary ({selectedCourse.glossary?.length || 0})
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <form onSubmit={handleAddResource} className="neu-inset rounded-2xl p-4 space-y-2.5">
-                        <p className="text-xs font-semibold text-white">Add Resource / Cheat Sheet</p>
+                        <p className="text-xs font-bold text-[#142B50]">Add Resource / Cheat Sheet</p>
                         <input
                           type="text"
                           required
@@ -1577,7 +1963,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                       </form>
 
                       <form onSubmit={handleAddGlossary} className="neu-inset rounded-2xl p-4 space-y-2.5">
-                        <p className="text-xs font-semibold text-white">Add Glossary Term</p>
+                        <p className="text-xs font-bold text-[#142B50]">Add Glossary Term</p>
                         <input
                           type="text"
                           required
@@ -1610,22 +1996,22 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                 </div>
               )}
 
-              {/* SUBTAB 4: GEMINI AI DRAFT STUDIO */}
+              {/* SUBTAB 4: CURRICULUM DRAFT GENERATOR */}
               {cmsTab === 'ai_studio' && (
                 <div className="space-y-6">
                   <div className="neu-card-static rounded-3xl p-6 space-y-4">
                     <div>
-                      <p className="text-[11px] font-mono tracking-[0.16em] text-[#BFC3C9]">INSTRUCTOR ASSISTANT</p>
-                      <h3 className="font-display text-lg font-bold text-white mt-0.5">
-                        AI Curriculum Draft Studio ({selectedCourse.title})
+                      <p className="text-[11px] font-mono tracking-[0.16em] text-[#747B86]">INSTRUCTOR ASSISTANT</p>
+                      <h3 className="font-display text-lg font-bold text-[#142B50] mt-0.5">
+                        Curriculum Draft Builder ({selectedCourse.title})
                       </h3>
-                      <p className="text-xs text-[#BFC3C9] mt-1">
+                      <p className="text-xs text-[#747B86] mt-1">
                         Generate structured drafts for human review. Drafts remain strictly unpublished until an admin inspects and publishes them.
                       </p>
                     </div>
 
                     {aiError && (
-                      <div role="alert" className="rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-xs text-red-200">
+                      <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
                         {aiError}
                       </div>
                     )}
@@ -1633,7 +2019,9 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                     <form onSubmit={handleGenerateAiDraft} className="space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label htmlFor="ai-kind" className="block text-xs text-[#F5F5F5] mb-1">Draft Type</label>
+                          <label htmlFor="ai-kind" className="block text-xs font-medium text-[#142B50] mb-1">
+                            Draft Type
+                          </label>
                           <select
                             id="ai-kind"
                             value={aiKind}
@@ -1647,7 +2035,9 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                           </select>
                         </div>
                         <div>
-                          <label htmlFor="ai-level" className="block text-xs text-[#F5F5F5] mb-1">Target Level</label>
+                          <label htmlFor="ai-level" className="block text-xs font-medium text-[#142B50] mb-1">
+                            Target Level
+                          </label>
                           <input
                             id="ai-level"
                             type="text"
@@ -1658,8 +2048,8 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                         </div>
                       </div>
                       <div>
-                        <label htmlFor="ai-topic" className="block text-xs text-[#F5F5F5] mb-1">
-                          Topic & Learning Objective Prompt
+                        <label htmlFor="ai-topic" className="block text-xs font-medium text-[#142B50] mb-1">
+                          Topic &amp; Learning Objective Prompt
                         </label>
                         <textarea
                           id="ai-topic"
@@ -1687,21 +2077,21 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
 
                   {/* Drafts Review Queue */}
                   <div className="neu-card-static rounded-3xl p-6 space-y-4">
-                    <h3 className="font-display text-base font-semibold text-white">
+                    <h3 className="font-display text-base font-bold text-[#142B50]">
                       Saved Drafts for {selectedCourse.title} ({courseDrafts.length})
                     </h3>
                     {courseDrafts.length === 0 ? (
-                      <p className="text-xs text-[#8E939B]">No AI drafts created for this course yet.</p>
+                      <p className="text-xs text-[#747B86]">No curriculum drafts created for this course yet.</p>
                     ) : (
                       <div className="space-y-3">
                         {courseDrafts.map((d) => (
                           <div key={d.id} className="neu-inset rounded-2xl p-4 space-y-3 text-xs">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                               <div>
-                                <p className="font-mono text-[10px] uppercase tracking-wider text-[#BFC3C9]">
+                                <p className="font-mono text-[10px] uppercase tracking-wider text-[#747B86]">
                                   {d.draft_kind.replace('_', ' ')} · {d.status} · {formatDateShort(d.created_at)}
                                 </p>
-                                <p className="text-sm font-semibold text-white mt-0.5">{d.title}</p>
+                                <p className="text-sm font-bold text-[#142B50] mt-0.5">{d.title}</p>
                               </div>
                               <div className="flex flex-wrap items-center gap-2">
                                 {d.draft_kind === 'notebook' && (
@@ -1754,7 +2144,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteSubItem(`/api/admin/ai-drafts/${d.id}`, 'Draft')}
-                                      className="px-3 py-1.5 rounded-xl border border-red-400/35 text-red-200 hover:bg-red-500/15"
+                                      className="px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 font-semibold"
                                     >
                                       Discard
                                     </button>
@@ -1789,25 +2179,25 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
           <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto">
             <form onSubmit={handleSaveCourseMeta} className="liquid-glass-floating bx-modal-enter w-full max-w-xl rounded-3xl p-6 my-auto space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-lg font-bold text-white">Edit Course Syllabus & Objectives</h3>
+                <h3 className="font-display text-lg font-bold text-[#142B50]">Edit Course Syllabus &amp; Objectives</h3>
                 <button type="button" onClick={() => setCourseMetaOpen(false)} aria-label="Close syllabus modal" className="neu-btn-secondary p-1.5 rounded-xl">
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Course Introduction</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Course Introduction</label>
                 <textarea rows={3} value={metaIntro} onChange={(e) => setMetaIntro(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Complete Syllabus Path Summary</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Complete Syllabus Path Summary</label>
                 <textarea rows={2} value={metaSyllabus} onChange={(e) => setMetaSyllabus(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Prerequisites (one per line)</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Prerequisites (one per line)</label>
                 <textarea rows={3} value={metaPrereqs} onChange={(e) => setMetaPrereqs(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Learning Objectives (one per line)</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Learning Objectives (one per line)</label>
                 <textarea rows={3} value={metaObjectives} onChange={(e) => setMetaObjectives(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
               </div>
               <div className="flex justify-end gap-2">
@@ -1825,17 +2215,17 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
           <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto">
             <form onSubmit={handleSaveEditedDraft} className="liquid-glass-floating bx-modal-enter w-full max-w-2xl rounded-3xl p-6 my-auto space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-lg font-bold text-white">Review & Edit AI Draft</h3>
+                <h3 className="font-display text-lg font-bold text-[#142B50]">Review &amp; Edit Curriculum Draft</h3>
                 <button type="button" onClick={() => setEditingDraft(null)} aria-label="Close draft modal" className="neu-btn-secondary p-1.5 rounded-xl">
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Draft Title</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Draft Title</label>
                 <input type="text" required value={draftEditTitle} onChange={(e) => setDraftEditTitle(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-sm" />
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Structured JSON Payload</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Structured JSON Payload</label>
                 <textarea rows={14} value={draftEditJson} onChange={(e) => setDraftEditJson(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-xs font-mono" />
               </div>
               <div className="flex justify-end gap-2">
@@ -1853,7 +2243,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
           <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] liquid-glass-backdrop flex items-center justify-center p-4">
             <form onSubmit={handleSaveModule} className="liquid-glass-floating bx-modal-enter w-full max-w-md rounded-3xl p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-lg font-bold text-white">
+                <h3 className="font-display text-lg font-bold text-[#142B50]">
                   {modModal.module ? 'Edit Module' : 'New Module'}
                 </h3>
                 <button type="button" onClick={() => setModModal(null)} aria-label="Close module modal" className="neu-btn-secondary p-1.5 rounded-xl">
@@ -1861,20 +2251,20 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                 </button>
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Module Title</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Module Title</label>
                 <input type="text" required value={modTitle} onChange={(e) => setModTitle(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-sm" />
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Description</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Description</label>
                 <textarea rows={2} value={modDesc} onChange={(e) => setModDesc(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-sm" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Order</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Order</label>
                   <input type="number" min={1} value={modOrder} onChange={(e) => setModOrder(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Publish Status</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Publish Status</label>
                   <select
                     value={modPublishStatus}
                     onChange={(e) => {
@@ -1892,7 +2282,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                 </div>
                 {modPublishStatus === 'scheduled' && (
                   <div>
-                    <label className="block text-xs text-[#F5F5F5] mb-1">Publish At</label>
+                    <label className="block text-xs font-medium text-[#142B50] mb-1">Publish At</label>
                     <input
                       type="datetime-local"
                       value={modScheduledAt}
@@ -1917,7 +2307,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
           <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto">
             <form onSubmit={handleSaveLesson} className="liquid-glass-floating bx-modal-enter w-full max-w-2xl rounded-3xl p-6 my-auto space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-lg font-bold text-white">
+                <h3 className="font-display text-lg font-bold text-[#142B50]">
                   {lessonModal.lesson ? 'Edit Lesson & Attachments' : 'Add Lesson'}
                 </h3>
                 <button type="button" onClick={() => setLessonModal(null)} aria-label="Close lesson modal" className="neu-btn-secondary p-1.5 rounded-xl">
@@ -1926,43 +2316,43 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Lesson Title</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Lesson Title</label>
                   <input type="text" required value={lesTitle} onChange={(e) => setLesTitle(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Duration (min)</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Duration (min)</label>
                   <input type="number" min={1} value={lesDuration} onChange={(e) => setLesDuration(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-sm" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Summary</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Summary</label>
                 <input type="text" value={lesSummary} onChange={(e) => setLesSummary(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-sm" />
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Lesson Content (Markdown)</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Lesson Content (Markdown)</label>
                 <textarea rows={4} value={lesMarkdown} onChange={(e) => setLesMarkdown(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-xs font-mono" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Video URL (optional)</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Video URL (optional)</label>
                   <input type="url" value={lesVideo} onChange={(e) => setLesVideo(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-xs" />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Code Language</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Code Language</label>
                   <input type="text" value={lesLang} onChange={(e) => setLesLang(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-xs" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Source Code Example</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Source Code Example</label>
                 <textarea rows={3} value={lesCode} onChange={(e) => setLesCode(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-xs font-mono" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Practical Exercise</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Practical Exercise</label>
                   <input type="text" value={lesExercise} onChange={(e) => setLesExercise(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-xs" />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Assignment Prompt</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Assignment Prompt</label>
                   <input type="text" value={lesAssign} onChange={(e) => setLesAssign(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-xs" />
                 </div>
               </div>
@@ -1970,7 +2360,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
               {lessonModal.lesson && (
                 <div className="neu-inset rounded-2xl p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-[#142B50] flex items-center gap-1.5">
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
                       Lesson Attachments ({lesAttachments.length})
                     </span>
@@ -1995,14 +2385,14 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                   {lesAttachments.length > 0 && (
                     <div className="space-y-1.5">
                       {lesAttachments.map((att) => (
-                        <div key={att.id} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-white/[0.04] text-[11px]">
-                          <span className="text-[#F5F5F5] truncate">
+                        <div key={att.id} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-white border border-[#DDE1EA] text-[11px]">
+                          <span className="text-[#252A32] truncate">
                             {att.file_name} · {formatBytes(att.file_size)}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleDeleteLessonAttachment(att.id)}
-                            className="text-red-300 hover:text-red-200 p-1"
+                            className="text-red-600 hover:text-red-700 p-1"
                             aria-label={`Remove attachment ${att.file_name}`}
                           >
                             <Trash2 className="w-3 h-3" />
@@ -2016,7 +2406,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Publish Status</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Publish Status</label>
                   <select
                     value={lesPublishStatus}
                     onChange={(e) => {
@@ -2034,7 +2424,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                 </div>
                 {lesPublishStatus === 'scheduled' ? (
                   <div>
-                    <label className="block text-xs text-[#F5F5F5] mb-1">Publish At</label>
+                    <label className="block text-xs font-medium text-[#142B50] mb-1">Publish At</label>
                     <input
                       type="datetime-local"
                       value={lesScheduledAt}
@@ -2044,17 +2434,17 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-xs text-[#F5F5F5] mb-1">Sort Order</label>
+                    <label className="block text-xs font-medium text-[#142B50] mb-1">Sort Order</label>
                     <input type="number" min={1} value={lesOrder} onChange={(e) => setLesOrder(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
                   </div>
                 )}
                 <div className="space-y-1.5 text-xs">
-                  <label className="flex items-center gap-2 text-[#F5F5F5]">
-                    <input type="checkbox" checked={lesRequiresReview} onChange={(e) => setLesRequiresReview(e.target.checked)} className="accent-white" />
+                  <label className="flex items-center gap-2 text-[#252A32]">
+                    <input type="checkbox" checked={lesRequiresReview} onChange={(e) => setLesRequiresReview(e.target.checked)} className="accent-[#142B50]" />
                     Flag &quot;Review Recommended&quot;
                   </label>
-                  <label className="flex items-center gap-2 text-[#BFC3C9]">
-                    <input type="checkbox" checked={lesNotifyStudents} onChange={(e) => setLesNotifyStudents(e.target.checked)} className="accent-white" />
+                  <label className="flex items-center gap-2 text-[#747B86]">
+                    <input type="checkbox" checked={lesNotifyStudents} onChange={(e) => setLesNotifyStudents(e.target.checked)} className="accent-[#142B50]" />
                     Notify Enrolled Students
                   </label>
                 </div>
@@ -2075,7 +2465,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
           <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto">
             <form onSubmit={handleSaveNote} className="liquid-glass-floating bx-modal-enter w-full max-w-2xl rounded-3xl p-6 my-auto space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-lg font-bold text-white">
+                <h3 className="font-display text-lg font-bold text-[#142B50]">
                   {noteModal.note ? 'Edit Study Note / Notebook' : 'Create Study Note / PDF'}
                 </h3>
                 <button type="button" onClick={() => setNoteModal(null)} aria-label="Close note modal" className="neu-btn-secondary p-1.5 rounded-xl">
@@ -2083,16 +2473,16 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                 </button>
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Note Title</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Note Title</label>
                 <input type="text" required value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-sm" />
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Short Description</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Short Description</label>
                 <input type="text" value={noteDesc} onChange={(e) => setNoteDesc(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-sm" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Scope</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Scope</label>
                   <select value={noteScope} onChange={(e) => setNoteScope(e.target.value as 'lesson' | 'module' | 'course')} className="neu-input w-full px-3 py-2 rounded-xl text-xs">
                     <option value="lesson">Lesson</option>
                     <option value="module">Module</option>
@@ -2100,7 +2490,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Publish Status</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Publish Status</label>
                   <select
                     value={notePublishStatus}
                     onChange={(e) => {
@@ -2116,20 +2506,20 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                     <option value="archived">Archived</option>
                   </select>
                 </div>
-                <label className="flex items-center gap-2 text-xs text-[#F5F5F5] mt-5">
-                  <input type="checkbox" checked={notePaid} onChange={(e) => setNotePaid(e.target.checked)} className="accent-white" />
+                <label className="flex items-center gap-2 text-xs text-[#252A32] mt-5">
+                  <input type="checkbox" checked={notePaid} onChange={(e) => setNotePaid(e.target.checked)} className="accent-[#142B50]" />
                   Paid Access
                 </label>
                 {notePaid && (
                   <div>
-                    <label className="block text-xs text-[#F5F5F5] mb-1">Price (INR)</label>
+                    <label className="block text-xs font-medium text-[#142B50] mb-1">Price (INR)</label>
                     <input type="number" min={1} value={notePrice} onChange={(e) => setNotePrice(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs font-mono" />
                   </div>
                 )}
               </div>
               {notePublishStatus === 'scheduled' && (
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Scheduled Publish Time</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Scheduled Publish Time</label>
                   <input
                     type="datetime-local"
                     value={noteScheduledAt}
@@ -2139,17 +2529,17 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                 </div>
               )}
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Online Reader & Auto-PDF Markdown Content</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Online Reader &amp; Auto-PDF Markdown Content</label>
                 <textarea rows={3} value={noteMarkdown} onChange={(e) => setNoteMarkdown(e.target.value)} className="neu-input w-full px-3.5 py-2 rounded-xl text-xs font-mono" />
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Structured Handwritten Notebook JSON (optional)</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Structured Handwritten Notebook JSON (optional)</label>
                 <textarea rows={4} value={noteJsonText} onChange={(e) => setNoteJsonText(e.target.value)} placeholder='{"chapterLabel":"CH-01","chapterTitle":"...","pages":[...]}' className="neu-input w-full px-3.5 py-2 rounded-xl text-xs font-mono" />
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Optional Custom PDF Upload (application/pdf)</label>
-                <label className="neu-inset flex items-center gap-2 px-3.5 py-3 rounded-2xl border border-dashed border-white/20 cursor-pointer text-xs text-[#F5F5F5]">
-                  <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Optional Custom PDF Upload (application/pdf)</label>
+                <label className="neu-inset flex items-center gap-2 px-3.5 py-3 rounded-2xl border border-dashed border-[#DDE1EA] cursor-pointer text-xs text-[#252A32]">
+                  <Upload className="w-4 h-4 shrink-0 text-[#142B50]" aria-hidden="true" />
                   <span className="truncate">{notePdfFile ? notePdfFile.name : 'Upload .pdf file (optional)...'}</span>
                   <input type="file" accept="application/pdf,.pdf" onChange={(e) => setNotePdfFile(e.target.files?.[0] || null)} className="sr-only" />
                 </label>
@@ -2169,14 +2559,14 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
           <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto">
             <form onSubmit={handleSaveEditedStage} className="liquid-glass-floating bx-modal-enter w-full max-w-2xl rounded-3xl p-6 my-auto space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-lg font-bold text-white">Edit Roadmap Stage</h3>
+                <h3 className="font-display text-lg font-bold text-[#142B50]">Edit Roadmap Stage</h3>
                 <button type="button" onClick={() => setStageModal(null)} aria-label="Close stage modal" className="neu-btn-secondary p-1.5 rounded-xl">
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Stage Key</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Stage Key</label>
                   <select value={editStKey} onChange={(e) => setEditStKey(e.target.value as RoadmapStageItem['stage_key'])} className="neu-input w-full px-3 py-2 rounded-xl text-xs">
                     {(['BEGINNER', 'FOUNDATION', 'INTERMEDIATE', 'ADVANCED', 'PROFESSIONAL', 'PROJECTS', 'CAREER_READY'] as const).map((k) => (
                       <option key={k} value={k}>{k}</option>
@@ -2184,25 +2574,25 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Stage Title</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Stage Title</label>
                   <input type="text" required value={editStTitle} onChange={(e) => setEditStTitle(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Description</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Description</label>
                 <textarea rows={2} value={editStDesc} onChange={(e) => setEditStDesc(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Est. Hours</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Est. Hours</label>
                   <input type="number" min={1} value={editStHours} onChange={(e) => setEditStHours(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs font-mono" />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Min Quiz Score (%)</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Min Quiz Score (%)</label>
                   <input type="number" min={0} max={100} value={editStMinScore} onChange={(e) => setEditStMinScore(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs font-mono" />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Publish Status</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Publish Status</label>
                   <select value={editStPublishStatus} onChange={(e) => setEditStPublishStatus(e.target.value as PublishStatus)} className="neu-input w-full px-3 py-2 rounded-xl text-xs">
                     <option value="published">Published</option>
                     <option value="draft">Draft</option>
@@ -2210,39 +2600,39 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Next Action Label</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Next Action Label</label>
                   <input type="text" value={editStNextLabel} onChange={(e) => setEditStNextLabel(e.target.value)} placeholder="Open Labs" className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Topics (one per line)</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Topics (one per line)</label>
                   <textarea rows={3} value={editStTopics} onChange={(e) => setEditStTopics(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Practical Tasks (one per line)</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Practical Tasks (one per line)</label>
                   <textarea rows={3} value={editStTasks} onChange={(e) => setEditStTasks(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Required Skills (one per line)</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Required Skills (one per line)</label>
                   <textarea rows={2} value={editStSkills} onChange={(e) => setEditStSkills(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Milestones (one per line)</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Milestones (one per line)</label>
                   <textarea rows={2} value={editStMilestones} onChange={(e) => setEditStMilestones(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Linked Project Title (optional)</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Linked Project Title (optional)</label>
                 <input type="text" value={editStProjectTitle} onChange={(e) => setEditStProjectTitle(e.target.value)} className="neu-input w-full px-3 py-2 rounded-xl text-xs" />
               </div>
               <div className="space-y-1.5">
-                <p className="text-xs text-[#F5F5F5]">Required Lessons for Stage Completion</p>
+                <p className="text-xs font-medium text-[#142B50]">Required Lessons for Stage Completion</p>
                 <div className="max-h-28 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {selectedCourse.modules.flatMap((m) => m.lessons).map((les) => {
                     const checked = editStRequiredLessons.includes(les.id);
                     return (
-                      <label key={les.id} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04] text-[11px] text-white cursor-pointer">
+                      <label key={les.id} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#F1F2F6] border border-[#DDE1EA] text-[11px] text-[#142B50] cursor-pointer">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -2251,7 +2641,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                               checked ? prev.filter((id) => id !== les.id) : [...prev, les.id]
                             )
                           }
-                          className="accent-white"
+                          className="accent-[#142B50]"
                         />
                         <span className="truncate">{les.title}</span>
                       </label>
@@ -2274,16 +2664,16 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
           <div role="dialog" aria-modal="true" className="fixed inset-0 z-[85] liquid-glass-backdrop flex items-center justify-center p-4">
             <form onSubmit={handleSaveSchedule} className="liquid-glass-floating bx-modal-enter w-full max-w-md rounded-3xl p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-lg font-bold text-white">Schedule Publication</h3>
+                <h3 className="font-display text-lg font-bold text-[#142B50]">Schedule Publication</h3>
                 <button type="button" onClick={() => setScheduleModal(null)} aria-label="Close schedule modal" className="neu-btn-secondary p-1.5 rounded-xl">
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <p className="text-xs text-[#BFC3C9]">
-                Students will not see <span className="text-white font-semibold">{scheduleModal.title}</span> until the scheduled release time.
+              <p className="text-xs text-[#747B86]">
+                Students will not see <span className="text-[#142B50] font-semibold">{scheduleModal.title}</span> until the scheduled release time.
               </p>
               <div>
-                <label className="block text-xs text-[#F5F5F5] mb-1">Release Date & Time</label>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Release Date &amp; Time</label>
                 <input
                   type="datetime-local"
                   required
@@ -2333,12 +2723,12 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
         <ModalPortal>
           <div role="dialog" aria-modal="true" className="fixed inset-0 z-[85] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto">
             <form onSubmit={handleSavePublicSettings} className="liquid-glass-floating bx-modal-enter w-full max-w-2xl rounded-3xl p-6 sm:p-7 my-auto space-y-5">
-              <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-3">
+              <div className="flex items-start justify-between gap-4 border-b border-[#DDE1EA] pb-3">
                 <div>
-                  <h3 className="font-display text-lg font-bold text-white">
+                  <h3 className="font-display text-lg font-bold text-[#142B50]">
                     Public Syllabus &amp; Visibility · {selectedCourse.title}
                   </h3>
-                  <p className="text-xs text-[#BFC3C9] mt-0.5">
+                  <p className="text-xs text-[#747B86] mt-0.5">
                     Control whether visitors can view this roadmap and syllabus without login, and toggle visible sections.
                   </p>
                 </div>
@@ -2349,7 +2739,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Course Publication</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Course Publication</label>
                   <select
                     value={pubStatus}
                     onChange={(e) => {
@@ -2367,7 +2757,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Release Schedule</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Release Schedule</label>
                   <select
                     value={pubPublishStatus}
                     onChange={(e) => setPubPublishStatus(e.target.value as PublishStatus)}
@@ -2380,12 +2770,12 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                   </select>
                 </div>
                 <div className="flex items-end">
-                  <label className="flex items-center gap-2.5 w-full px-3 py-2 rounded-xl neu-inset text-xs text-white cursor-pointer">
+                  <label className="flex items-center gap-2.5 w-full px-3 py-2 rounded-xl neu-inset text-xs text-[#142B50] font-medium cursor-pointer">
                     <input
                       type="checkbox"
                       checked={pubIsPublic}
                       onChange={(e) => setPubIsPublic(e.target.checked)}
-                      className="accent-white"
+                      className="accent-[#142B50]"
                     />
                     <span>Public on /courses</span>
                   </label>
@@ -2394,7 +2784,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
 
               {pubPublishStatus === 'scheduled' && (
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Scheduled Public Release</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Scheduled Public Release</label>
                   <input
                     type="datetime-local"
                     required
@@ -2407,7 +2797,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Estimated Duration (Public Display)</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Estimated Duration (Public Display)</label>
                   <input
                     type="text"
                     value={pubDuration}
@@ -2417,7 +2807,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#F5F5F5] mb-1">Tools &amp; Technologies (comma-separated)</label>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Tools &amp; Technologies (comma-separated)</label>
                   <input
                     type="text"
                     value={pubTools}
@@ -2429,7 +2819,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-white">Public Page Sections Visibility</p>
+                <p className="text-xs font-bold text-[#142B50]">Public Page Sections Visibility</p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {(
                     [
@@ -2447,7 +2837,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                   ).map(([key, label]) => (
                     <label
                       key={key}
-                      className="flex items-center gap-2 px-3 py-2 rounded-xl neu-inset text-[11px] text-[#F5F5F5] cursor-pointer"
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl neu-inset text-[11px] text-[#252A32] cursor-pointer"
                     >
                       <input
                         type="checkbox"
@@ -2455,7 +2845,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                         onChange={(e) =>
                           setPubSections((prev) => ({ ...prev, [key]: e.target.checked }))
                         }
-                        className="accent-white"
+                        className="accent-[#142B50]"
                       />
                       <span>{label}</span>
                     </label>
@@ -2463,7 +2853,7 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
                 </div>
               </div>
 
-              <div className="flex flex-wrap justify-between gap-2 pt-3 border-t border-white/10">
+              <div className="flex flex-wrap justify-between gap-2 pt-3 border-t border-[#DDE1EA]">
                 <button
                   type="button"
                   onClick={() => handlePreviewPublicPage(selectedCourse.id)}
@@ -2486,10 +2876,300 @@ export const AdminCoursesView: React.FC<AdminCoursesViewProps> = ({ onCoursesCha
         </ModalPortal>
       )}
 
+      {/* Create / Edit Course Modal */}
+      {courseModal && (
+        <ModalPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="course-editor-modal-title"
+            className="fixed inset-0 z-[90] bg-[#142B50]/55 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <form
+              onSubmit={handleSaveCourseModal}
+              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto neu-card-static rounded-3xl p-6 space-y-4"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 id="course-editor-modal-title" className="font-display text-lg font-bold text-[#142B50]">
+                    {courseModal.course ? `Edit Course: ${courseModal.course.title}` : 'Create New Course'}
+                  </h2>
+                  <p className="text-xs text-[#747B86] mt-0.5">
+                    Saved directly to Cloud Firestore. Active courses appear in Student Course Assignment and public course pages.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCourseModal(null)}
+                  aria-label="Close course modal"
+                  className="neu-btn-secondary p-1.5 rounded-xl"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">
+                    Course Title <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={cTitle}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCTitle(val);
+                      if (!cSlugManual) setCSlug(slugifyTitle(val));
+                    }}
+                    placeholder="e.g., Full Stack Development"
+                    className="neu-input w-full px-3 py-2 rounded-xl text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">
+                    Course Slug / Code <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={cSlug}
+                    onChange={(e) => {
+                      setCSlugManual(true);
+                      setCSlug(e.target.value);
+                    }}
+                    placeholder="e.g., full-stack-development"
+                    className="neu-input w-full px-3 py-2 rounded-xl text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Short Description</label>
+                <input
+                  type="text"
+                  value={cShortDesc}
+                  onChange={(e) => setCShortDesc(e.target.value)}
+                  placeholder="One-line summary shown on course cards and dropdowns"
+                  className="neu-input w-full px-3 py-2 rounded-xl text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">Full Description</label>
+                <textarea
+                  rows={3}
+                  value={cFullDesc}
+                  onChange={(e) => setCFullDesc(e.target.value)}
+                  placeholder="Detailed overview of what students will learn and build in this course"
+                  className="neu-input w-full px-3 py-2 rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Estimated Duration</label>
+                  <input
+                    type="text"
+                    value={cDuration}
+                    onChange={(e) => setCDuration(e.target.value)}
+                    placeholder="e.g., 6 Months"
+                    className="neu-input w-full px-3 py-2 rounded-xl text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Status</label>
+                  <select
+                    value={cStatus}
+                    onChange={(e) => setCStatus(e.target.value as 'active' | 'draft' | 'archived')}
+                    className="neu-input w-full px-3 py-2 rounded-xl text-xs"
+                  >
+                    <option value="active">Active (Published)</option>
+                    <option value="draft">Draft (Hidden)</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">Display Order</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={cOrder}
+                    onChange={(e) => setCOrder(e.target.value)}
+                    className="neu-input w-full px-3 py-2 rounded-xl text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-medium text-[#142B50]">Course Icon</label>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                  {COURSE_ICON_OPTIONS.map((opt) => {
+                    const selected = cIconKey === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setCIconKey(opt.key)}
+                        className={`flex flex-col items-center gap-1 p-2 rounded-xl border text-[10px] transition-all ${
+                          selected
+                            ? 'bg-[#142B50] text-[#D6AD55] border-[#142B50]'
+                            : 'bg-white text-[#252A32] border-[#DDE1EA] hover:border-[#142B50]/40'
+                        }`}
+                      >
+                        <CourseIcon iconKey={opt.key} className="w-4 h-4" />
+                        <span className={`truncate max-w-full ${selected ? 'text-white' : 'text-[#747B86]'}`}>
+                          {opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl neu-inset text-xs text-[#142B50] font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cIsPublic}
+                  onChange={(e) => setCIsPublic(e.target.checked)}
+                  className="accent-[#142B50]"
+                />
+                <span>Show on public Courses &amp; Syllabus pages</span>
+              </label>
+
+              <div>
+                <label className="block text-xs font-medium text-[#142B50] mb-1">
+                  Tools &amp; Technologies (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={cTools}
+                  onChange={(e) => setCTools(e.target.value)}
+                  placeholder="e.g., HTML, CSS, JavaScript, React, Node.js"
+                  className="neu-input w-full px-3 py-2 rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">
+                    Prerequisites (one per line)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={cPrereqs}
+                    onChange={(e) => setCPrereqs(e.target.value)}
+                    placeholder="Basic computer knowledge&#10;Interest in problem solving"
+                    className="neu-input w-full px-3 py-2 rounded-xl text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#142B50] mb-1">
+                    Learning Objectives (one per line)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={cObjectives}
+                    onChange={(e) => setCObjectives(e.target.value)}
+                    placeholder="Build responsive websites&#10;Deploy production applications"
+                    className="neu-input w-full px-3 py-2 rounded-xl text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#DDE1EA]">
+                <button
+                  type="button"
+                  onClick={() => setCourseModal(null)}
+                  className="neu-btn-secondary px-4 py-2 rounded-xl text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="neu-btn-primary px-5 py-2 rounded-xl text-xs font-semibold"
+                >
+                  {saving ? 'Saving...' : courseModal.course ? 'Save Changes' : 'Create Course'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* Delete Course Confirmation Modal */}
+      {deleteCourseTarget && (
+        <ModalPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-course-modal-title"
+            className="fixed inset-0 z-[92] bg-[#142B50]/60 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div className="w-full max-w-md neu-card-static rounded-3xl p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 id="delete-course-modal-title" className="font-display text-lg font-bold text-[#142B50]">
+                    Delete Course?
+                  </h2>
+                  <p className="text-xs text-[#747B86] mt-1">
+                    You are about to permanently remove <strong className="text-[#142B50]">{deleteCourseTarget.title}</strong> ({deleteCourseTarget.slug}) from the course catalogue.
+                  </p>
+                </div>
+              </div>
+
+              {(deleteCourseTarget.enrolledCount || 0) > 0 && (
+                <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
+                  <strong>{deleteCourseTarget.enrolledCount} active student enrollment(s)</strong> reference this course. Existing historical enrollment records are retained in the database, but archiving this course is safer if you want students to keep viewing it.
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDeleteCourseTarget(null)}
+                  disabled={deletingCourse}
+                  className="neu-btn-secondary px-4 py-2 rounded-xl text-xs"
+                >
+                  Cancel
+                </button>
+                {deleteCourseTarget.status !== 'archived' && (
+                  <button
+                    type="button"
+                    disabled={deletingCourse}
+                    onClick={async () => {
+                      const target = deleteCourseTarget;
+                      setDeleteCourseTarget(null);
+                      await handleToggleCourseStatus(target, 'archived');
+                    }}
+                    className="neu-btn-secondary inline-flex items-center gap-1 px-4 py-2 rounded-xl text-xs font-semibold text-[#142B50]"
+                  >
+                    <Archive className="w-3.5 h-3.5" aria-hidden="true" />
+                    Archive Instead
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={deletingCourse}
+                  onClick={handleDeleteCourse}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
+                >
+                  {deletingCourse ? 'Deleting...' : 'Delete Permanently'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
       {/* Live Admin Preview of Public Course Page */}
       {publicPreviewCourse && (
         <ModalPortal>
-          <div role="dialog" aria-modal="true" className="fixed inset-0 z-[95] bg-[#080808] overflow-y-auto">
+          <div role="dialog" aria-modal="true" className="fixed inset-0 z-[95] bg-[#F6F5F1] text-[#252A32] overflow-y-auto">
             <PublicCoursesView
               previewCourse={publicPreviewCourse}
               onNavigateHome={() => setPublicPreviewCourse(null)}

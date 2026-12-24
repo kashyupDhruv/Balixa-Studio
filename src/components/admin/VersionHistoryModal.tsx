@@ -79,13 +79,13 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
         className="fixed inset-0 z-[85] liquid-glass-backdrop flex items-start justify-center p-4 sm:p-6 overflow-y-auto"
       >
         <div className="liquid-glass-floating bx-modal-enter w-full max-w-3xl rounded-3xl p-6 my-auto space-y-5">
-          <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+          <div className="flex items-start justify-between gap-4 border-b border-[#DDE1EA] pb-4">
             <div>
-              <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#BFC3C9] flex items-center gap-1.5">
-                <History className="w-3.5 h-3.5" aria-hidden="true" />
+              <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#747B86] flex items-center gap-1.5">
+                <History className="w-3.5 h-3.5 text-[#142B50]" aria-hidden="true" />
                 {entityType.replace('_', ' ')} #{entityId} · Version Control
               </p>
-              <h3 className="font-display text-lg font-bold text-white mt-1">{entityTitle}</h3>
+              <h3 className="font-display text-lg font-bold text-[#142B50] mt-1">{entityTitle}</h3>
             </div>
             <button
               type="button"
@@ -100,7 +100,7 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
           {loading ? (
             <div className="h-44 rounded-2xl neu-inset animate-pulse" />
           ) : versions.length === 0 ? (
-            <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#BFC3C9]">
+            <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#747B86]">
               No revision snapshots recorded for this item yet. Any save, publish, or lifecycle update will automatically create a snapshot here.
             </div>
           ) : (
@@ -114,24 +114,24 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white text-black font-mono text-[10px] font-bold">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#142B50] text-white font-mono text-[10px] font-bold">
                             <GitCommit className="w-3 h-3" aria-hidden="true" />
                             v{v.version_number}
                           </span>
-                          <span className="px-2 py-0.5 rounded bg-white/10 text-[#F5F5F5] font-mono text-[10px] uppercase">
+                          <span className="px-2 py-0.5 rounded bg-[#F1F2F6] border border-[#DDE1EA] text-[#142B50] font-mono text-[10px] uppercase font-semibold">
                             {v.publish_status}
                           </span>
                           {isLatest && (
-                            <span className="px-2 py-0.5 rounded border border-white/25 text-white font-mono text-[10px]">
+                            <span className="px-2 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 font-mono text-[10px] font-semibold">
                               CURRENT
                             </span>
                           )}
-                          <span className="font-mono text-[11px] text-[#8E939B] tabular-nums">
+                          <span className="font-mono text-[11px] text-[#747B86] tabular-nums">
                             {formatDateShort(v.created_at)}
                           </span>
                         </div>
-                        <p className="text-white font-medium">{v.change_summary || v.title}</p>
-                        <p className="text-[11px] text-[#8E939B]">
+                        <p className="text-[#142B50] font-semibold">{v.change_summary || v.title}</p>
+                        <p className="text-[11px] text-[#747B86]">
                           Author: {v.created_by}
                           {v.published_by ? ` · Published by ${v.published_by}` : ''}
                         </p>
@@ -160,26 +160,26 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
                     </div>
 
                     {isExpanded && (
-                      <div className="border-t border-white/10 pt-3 space-y-2.5">
+                      <div className="border-t border-[#DDE1EA] pt-3 space-y-2.5">
                         {diffs.length > 0 ? (
                           <div className="space-y-1.5">
-                            <p className="font-mono text-[10px] uppercase tracking-wider text-[#BFC3C9]">
+                            <p className="font-mono text-[10px] uppercase tracking-wider text-[#747B86] font-semibold">
                               Changes from previous version
                             </p>
                             {diffs.map((d) => (
-                              <div key={d.field} className="rounded-xl bg-black/40 border border-white/10 p-2.5 space-y-1">
-                                <p className="font-mono text-[11px] text-white font-semibold">{d.field}</p>
-                                <p className="text-[11px] text-[#8E939B] line-clamp-2">
+                              <div key={d.field} className="rounded-xl bg-white border border-[#DDE1EA] p-2.5 space-y-1">
+                                <p className="font-mono text-[11px] text-[#142B50] font-bold">{d.field}</p>
+                                <p className="text-[11px] text-[#747B86] line-clamp-2">
                                   Prev: {d.previous || '—'}
                                 </p>
-                                <p className="text-[11px] text-[#F5F5F5] line-clamp-2">
+                                <p className="text-[11px] text-[#252A32] line-clamp-2">
                                   New: {d.next || '—'}
                                 </p>
                               </div>
                             ))}
                           </div>
                         ) : (
-                          <p className="text-[11px] text-[#8E939B]">
+                          <p className="text-[11px] text-[#747B86]">
                             Initial recorded snapshot or identical metadata state.
                           </p>
                         )}
@@ -191,7 +191,7 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
             </div>
           )}
 
-          <div className="flex justify-end pt-2 border-t border-white/10">
+          <div className="flex justify-end pt-2 border-t border-[#DDE1EA]">
             <button type="button" onClick={onClose} className="neu-btn-secondary px-4 py-2 rounded-xl text-xs">
               Close
             </button>

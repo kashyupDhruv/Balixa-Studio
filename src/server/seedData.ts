@@ -601,7 +601,7 @@ export function syncCatalogueAndSeedInitialData(db: Database.Database): void {
             fee_account_id, student_id, amount_paise, payment_method, entry_source, reference_no,
             paid_at, status, receipt_number, student_note, admin_remark, verified_by, verified_at,
             previous_outstanding_paise, new_outstanding_paise, created_at
-          ) VALUES (?, ?, ?, 'upi', 'admin_entry', ?, ?, 'approved', ?, ?, ?, 'BALIXA Admin Desk', ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, 'upi', 'admin_entry', ?, ?, 'approved', ?, ?, ?, 'Bright Future Admin Desk', ?, ?, ?, ?)`
         ).run(
           acc1Id,
           aarav.id,
@@ -652,6 +652,108 @@ export function syncCatalogueAndSeedInitialData(db: Database.Database): void {
         }
       }
     }
+
+    // Set exact initial editable durations on the 8 main courses ONLY if empty
+    const durations: Record<string, string> = {
+      'programming-and-logic': '6 months',
+      'web-designing': '6 months',
+      'web-development': '9 months',
+      'full-stack-development': '12 months',
+      'artificial-intelligence-ai': '9 months',
+      'cyber-security': '18 months',
+      'video-editing': '6 months',
+      '3d-animation': '6 months',
+    };
+    const updateDur = db.prepare(
+      "UPDATE courses SET estimated_duration = ? WHERE slug = ? AND COALESCE(estimated_duration, '') = ''"
+    );
+    for (const [slug, dur] of Object.entries(durations)) {
+      updateDur.run(dur, slug);
+    }
+
+    // Seed initial Additional Courses (CCA, DCA, Tally with GST, ADCA, ADITSM) if table is empty
+    const addCount = (db.prepare('SELECT COUNT(*) as cnt FROM additional_courses').get() as { cnt: number }).cnt;
+    if (addCount === 0) {
+      const insAdd = db.prepare(
+        `INSERT INTO additional_courses (
+          slug, title, short_description, duration_text, eligibility,
+          syllabus_highlights_json, fee_info, sort_order, is_published, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+      );
+      const initialAdditional = [
+        {
+          slug: 'cca',
+          title: 'CCA (Certificate in Computer Applications)',
+          short_description: 'Fundamental computer literacy, Windows file systems, office productivity documents, spreadsheets, and safe internet workflows.',
+          duration_text: '3 months',
+          eligibility: 'Beginners & school learners',
+          highlights: ['Computer Fundamentals & OS', 'Word Processing & Formatting', 'Spreadsheets & Formulas', 'Presentations & Internet Safety'],
+        },
+        {
+          slug: 'dca',
+          title: 'DCA (Diploma in Computer Applications)',
+          short_description: 'Structured six-month diploma spanning computer architecture, office automation suites, relational databases, and introductory web tools.',
+          duration_text: '6 months',
+          eligibility: '10th / 12th pass or beginners',
+          highlights: ['OS & Hardware Basics', 'MS Office Productivity', 'Database & SQL Intro', 'Internet & Digital Documentation'],
+        },
+        {
+          slug: 'tally-with-gst',
+          title: 'Tally with GST',
+          short_description: 'Practical computerized accounting, vouchers, inventory control, ledger reconciliation, TDS basics, and GST billing workflows.',
+          duration_text: '3 months',
+          eligibility: 'Commerce learners & accounts aspirants',
+          highlights: ['Accounting Principles & Ledgers', 'Voucher Entry & Inventory', 'GST Billing & Returns', 'Payroll & Financial Reports'],
+        },
+        {
+          slug: 'adca',
+          title: 'ADCA (Advanced Diploma in Computer Applications)',
+          short_description: 'Comprehensive one-year diploma covering computing foundations, accounting tools, desktop publishing, web basics, and practical lab projects.',
+          duration_text: '12 months',
+          eligibility: '10th / 12th pass learners',
+          highlights: ['Complete DCA Modules', 'Tally Prime & Accounting', 'Desktop Publishing & Graphics', 'Web Design & Coding Basics'],
+        },
+        {
+          slug: 'aditsm',
+          title: 'ADITSM (Advanced Diploma in IT & Systems Management)',
+          short_description: 'Applied hardware troubleshooting, operating system administration, LAN networking, security hygiene, and systems management lab work.',
+          duration_text: '12 months',
+          eligibility: 'IT support & systems aspirants',
+          highlights: ['PC Hardware Diagnostics', 'Windows & Linux Administration', 'Networking & Switching Basics', 'System Security & Backups'],
+        },
+      ];
+      initialAdditional.forEach((ac, idx) => {
+        insAdd.run(
+          ac.slug,
+          ac.title,
+          ac.short_description,
+          ac.duration_text,
+          ac.eligibility,
+          JSON.stringify(ac.highlights),
+          'Contact institute desk (9992369151) for batch fee details',
+          idx + 1,
+          now,
+          now
+        );
+      });
+    }
+
+    // Non-destructive brand copy normalization for previously seeded editorial text
+    db.prepare(
+      `UPDATE courses
+       SET career_outlook_json = REPLACE(career_outlook_json, 'BALIXA STUDIO', 'Bright Future Computer Training Centre')
+       WHERE career_outlook_json LIKE '%BALIXA STUDIO%'`
+    ).run();
+    db.prepare(
+      `UPDATE career_guides
+       SET content_markdown = REPLACE(content_markdown, 'BALIXA STUDIO', 'Bright Future Computer Training Centre')
+       WHERE content_markdown LIKE '%BALIXA STUDIO%'`
+    ).run();
+    db.prepare(
+      `UPDATE notes
+       SET notebook_json = REPLACE(notebook_json, 'BALIXA STUDIO', 'Bright Future Computer Training Centre')
+       WHERE notebook_json LIKE '%BALIXA STUDIO%'`
+    ).run();
   });
 
   tx();

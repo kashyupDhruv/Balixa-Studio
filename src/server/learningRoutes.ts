@@ -1283,7 +1283,7 @@ export function registerLearningAndAdminCmsRoutes(
       });
 
       const systemInstruction =
-        'You are a senior curriculum author at BALIXA STUDIO. Produce accurate, structured, beginner-friendly yet technically sound educational drafts in valid JSON matching the requested schema. Include Hinglish intuition notes inside notebook chapters where helpful, clear real-world analogies, and defensive/ethical best practices. Never include job/salary guarantees or placeholder lorem ipsum.';
+        'You are a senior curriculum author at Bright Future Computer Training Centre. Produce accurate, structured, beginner-friendly yet technically sound educational drafts in valid JSON matching the requested schema. Include Hinglish intuition notes inside notebook chapters where helpful, clear real-world analogies, and defensive/ethical best practices. Never include job/salary guarantees or placeholder lorem ipsum.';
 
       const userPrompt = `Course: ${course.title} (${course.short_description})
 Target Level: ${String(targetLevel || 'Beginner to Intermediate')}

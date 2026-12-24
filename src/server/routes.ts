@@ -42,6 +42,7 @@ import { registerFeeRoutes } from './feeRoutes';
 import { registerLearningAndAdminCmsRoutes, safeJsonParse } from './learningRoutes';
 import { streamGenuineNotePdf } from './pdfGenerator';
 import { registerPublicCourseRoutes } from './publicCourseRoutes';
+import { registerSimsAndInstituteRoutes } from './simsRoutes';
 import {
   checkRateLimit,
   createSessionToken,
@@ -109,7 +110,7 @@ function formatStudentAccountGate(student: {
     return {
       status: 403,
       code: 'ACCOUNT_ARCHIVED',
-      error: 'This student account has been archived. Contact BALIXA STUDIO administration to restore access.',
+      error: 'This student account has been archived. Contact Bright Future Computer Training Centre administration to restore access.',
     };
   }
   const normalizedStatus = String(student.status ?? '').trim().toLowerCase();
@@ -117,14 +118,14 @@ function formatStudentAccountGate(student: {
     return {
       status: 403,
       code: 'ACCOUNT_SUSPENDED',
-      error: 'This student account has been suspended. Contact BALIXA STUDIO administration.',
+      error: 'This student account has been suspended. Contact Bright Future Computer Training Centre administration.',
     };
   }
   if (normalizedStatus !== 'active') {
     return {
       status: 403,
       code: 'ACCOUNT_INACTIVE',
-      error: 'This student account has been deactivated. Contact BALIXA STUDIO administration.',
+      error: 'This student account has been deactivated. Contact Bright Future Computer Training Centre administration.',
     };
   }
 
@@ -193,7 +194,7 @@ export function createApiRouter(db: Database.Database): express.Router {
         req.adminRow = {
           id: 0,
           email: process.env.ADMIN_EMAIL.trim().toLowerCase(),
-          name: 'BALIXA Administrator',
+          name: 'Institute Administrator',
           role: 'super_admin',
         };
         next();
@@ -426,7 +427,7 @@ export function createApiRouter(db: Database.Database): express.Router {
 
       const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
       const cleanEmail = String(body.email || '').trim().toLowerCase();
-      const cleanName = String(body.name || 'BALIXA Administrator').trim().slice(0, 100);
+      const cleanName = String(body.name || 'Institute Administrator').trim().slice(0, 100);
       const rawPassword = String(body.password || '');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         res.status(400).json({ code: 'INVALID_EMAIL', error: 'Valid administrator email is required.' });
@@ -493,7 +494,7 @@ export function createApiRouter(db: Database.Database): express.Router {
           }
           res.json({
             token,
-            admin: { id: 0, email: envEmail, name: 'BALIXA Administrator', role: 'super_admin' },
+            admin: { id: 0, email: envEmail, name: 'Institute Administrator', role: 'super_admin' },
           });
           return;
         }
@@ -631,7 +632,7 @@ export function createApiRouter(db: Database.Database): express.Router {
             user: {
               id: 0,
               email: process.env.ADMIN_EMAIL.trim().toLowerCase(),
-              name: 'BALIXA Administrator',
+              name: 'Institute Administrator',
               role: 'super_admin',
             },
           });
@@ -1638,7 +1639,7 @@ export function createApiRouter(db: Database.Database): express.Router {
 
     const config = getSystemConfig(db);
     const upiId = config.upi_id || '8447078126@fam';
-    const payeeName = config.upi_payee_name || 'BALIXA STUDIO';
+    const payeeName = config.upi_payee_name || 'Bright Future Computer Training Centre';
     const upiUri = buildUpiPaymentUri({
       upiId,
       payeeName,
@@ -2430,10 +2431,11 @@ export function createApiRouter(db: Database.Database): express.Router {
 
     let generatedId = String(studentId || '').trim().toUpperCase();
     if (!generatedId) {
+      const cfgPrefix = (getSystemConfig(db).student_id_prefix || 'BF').trim().toUpperCase();
       const count = (db.prepare('SELECT COUNT(*) as cnt FROM students').get() as { cnt: number }).cnt + 1;
-      generatedId = `BX-${new Date().getFullYear()}-${String(count).padStart(3, '0')}`;
+      generatedId = `${cfgPrefix}-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`;
       while (db.prepare('SELECT id FROM students WHERE student_id = ?').get(generatedId)) {
-        generatedId = `BX-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`;
+        generatedId = `${cfgPrefix}-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
       }
     }
 
@@ -2446,6 +2448,7 @@ export function createApiRouter(db: Database.Database): express.Router {
     const vFrom = String(validFrom || now.slice(0, 10)).slice(0, 10);
     const defaultUntil = new Date(Date.now() + 365 * 86400_000).toISOString().slice(0, 10);
     const vUntil = String(validUntil || defaultUntil).slice(0, 10);
+    const mustChangeFlag = req.body?.requirePasswordChange === true ? 1 : 0;
 
     const tx = db.transaction(() => {
       const result = db
@@ -2453,7 +2456,7 @@ export function createApiRouter(db: Database.Database): express.Router {
           `INSERT INTO students (
             student_id, full_name, email, phone, avatar_url, password_hash, must_change_password,
             status, valid_from, valid_until, address, enrollment_date, notes, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, NULL, ?, 1, 'active', ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, NULL, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           generatedId,
@@ -2461,6 +2464,7 @@ export function createApiRouter(db: Database.Database): express.Router {
           email ? String(email).trim().slice(0, 180) : null,
           phone ? String(phone).trim().slice(0, 32) : null,
           hashPassword(String(temporaryPassword)),
+          mustChangeFlag,
           vFrom,
           vUntil,
           address ? String(address).trim().slice(0, 300) : null,
@@ -2486,7 +2490,7 @@ export function createApiRouter(db: Database.Database): express.Router {
           'student',
           newId,
           'Courses Assigned',
-          `Welcome to BALIXA STUDIO. ${coursesArr.length} course(s) have been assigned to your account.`,
+          `Welcome to Bright Future Computer Training Centre. ${coursesArr.length} course(s) have been assigned to your account.`,
           'courses',
           now
         );
@@ -2577,7 +2581,7 @@ export function createApiRouter(db: Database.Database): express.Router {
             'student',
             id,
             'New Course Assigned',
-            `${added} new course(s) have been assigned to your BALIXA STUDIO account.`,
+            `${added} new course(s) have been assigned to your Bright Future student account.`,
             'courses',
             now
           );
@@ -2609,8 +2613,10 @@ export function createApiRouter(db: Database.Database): express.Router {
       res.status(404).json({ error: 'Student not found.' });
       return;
     }
-    db.prepare('UPDATE students SET password_hash = ?, must_change_password = 1, updated_at = ? WHERE id = ?').run(
+    const requireChange = req.body?.requirePasswordChange === true ? 1 : 0;
+    db.prepare('UPDATE students SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = ?').run(
       hashPassword(String(newPassword)),
+      requireChange,
       new Date().toISOString(),
       id
     );
@@ -3635,6 +3641,8 @@ export function createApiRouter(db: Database.Database): express.Router {
   registerPublicCourseRoutes(router, db, requireAdmin);
 
   registerStudentImportAndLifecycleRoutes(router, db, upload, requireAdmin);
+
+  registerSimsAndInstituteRoutes(router, db, upload, requireAdmin, requireStudent);
 
   return router;
 }
