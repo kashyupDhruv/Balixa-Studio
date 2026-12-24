@@ -1390,23 +1390,27 @@ async function claimFirstAdmin(emailRaw, nameRaw, password) {
 async function loginAdmin(emailRaw, password) {
   const email = String(emailRaw || "").trim().toLowerCase();
   if (!email || !password) throw new Error("Enter your administrator email and password.");
-  const envOverride = getEnvAdminOverride();
-  if (envOverride && email === envOverride.email && constantTimeTextEqual(password, envOverride.password)) {
-    const admin2 = {
-      uid: "admin_env",
-      id: 1,
-      email,
-      name: "Bright Future Admin",
-      role: "super_admin"
-    };
-    const token2 = createSessionToken({ sub: 1, role: "admin", identifier: email });
-    return { token: token2, admin: admin2 };
-  }
   const res = await queryPg(
     `SELECT * FROM auth_credentials WHERE role = 'admin' AND (LOWER(identifier) = $1 OR LOWER(email) = $1) LIMIT 1`,
     [email]
   );
   if (res.rows.length === 0) {
+    const countRes = await queryPg(
+      `SELECT COUNT(*)::text AS cnt FROM auth_credentials WHERE role = 'admin' AND status = 'active'`
+    );
+    const hasDbAdmins = Number(countRes.rows[0]?.cnt || 0) > 0;
+    const envOverride = !hasDbAdmins ? getEnvAdminOverride() : null;
+    if (envOverride && email === envOverride.email && constantTimeTextEqual(password, envOverride.password)) {
+      const admin2 = {
+        uid: "admin_env",
+        id: 1,
+        email,
+        name: "Bright Future Admin",
+        role: "super_admin"
+      };
+      const token2 = createSessionToken({ sub: 1, role: "admin", identifier: email });
+      return { token: token2, admin: admin2 };
+    }
     throw new Error("Invalid administrator email or password.");
   }
   const row = res.rows[0];
