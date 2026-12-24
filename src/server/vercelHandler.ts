@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { getApiApp } from '../src/server/app';
+import { getApiApp } from './app';
 
 export default function handler(req: IncomingMessage, res: ServerResponse): void {
   try {

@@ -25,7 +25,12 @@ export function getApiApp(): Express {
     const pathPart = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl;
     const queryStr = qIdx >= 0 ? rawUrl.slice(qIdx + 1) : '';
 
-    if (pathPart === '/api/index' || pathPart === '/api/index/' || pathPart === '/index') {
+    if (
+      pathPart === '/api/index' ||
+      pathPart === '/api/index/' ||
+      pathPart === '/api/index.mjs' ||
+      pathPart === '/index'
+    ) {
       const params = new URLSearchParams(queryStr);
       const rewrittenPath = params.get('__api_path') || '';
       params.delete('__api_path');
